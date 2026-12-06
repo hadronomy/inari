@@ -1,10 +1,11 @@
 # Connectivity redesign
 
 **Status:** Target design for future implementation. Runtime behavior is unchanged.
-**Updated:** 2026-10-08.
+**Updated:** 2026-12-06.
 
 This is the canonical reference for the connectivity redesign. It records the
-selected local stack and separates it from remaining technology recommendations.
+selected stack and separates it from remaining technology recommendations.
+The [decision record](#decision-record) lists the choices made on 2026-12-06.
 
 | Document | Use |
 | --- | --- |
@@ -44,9 +45,11 @@ generalizes those terms. It does not change the current protocol.
 - The default installation operates without a Controller.
 - Agent owns Devices, authorization, durable Device Work, and execution evidence.
 - Device Center remains a user-session application. Agent remains the service.
-- Device Center uses protected local IPC, including across different OS accounts.
-- Local IPC uses interprocess with Tokio and Tonic/Protobuf for typed calls and event streams.
-- Rust is the target Agent language. Python remains an integration language.
+- Device Center administers Agent locally, including across different OS accounts.
+- Device Center registers its transport key once through a peer-checked local channel.
+- All Client calls, local and remote, use one typed contract over Iroh.
+- Rust is the only Agent language. Browser Clients run the Rust SDK compiled to WebAssembly.
+- Inari ships two executables: `inari` (Agent service and CLI) and Device Center.
 - Several independent integrations use the same generic device contract concurrently.
 - Core contracts and permissions contain no required Odoo business fields.
 - Installation and pairing use automatic discovery or explicit invitations, with minimal manual input.
@@ -57,20 +60,24 @@ generalizes those terms. It does not change the current protocol.
 The default needs no PostgreSQL, OIDC, step-ca, Zenoh Router, or fleet service.
 Remote reachability still needs relay infrastructure where direct connections
 fail. A relay provides connectivity, not Device authority or work storage.
+The redesign removes Zenoh, step-ca, and HTTPS enrollment. The Controller
+pairs with Agent like any other Client.
 
 ## Component boundaries
 
 ```mermaid
 flowchart LR
-    center["Device Center"] --> ipc["Local IPC: interprocess and Tonic"]
-    cli["Local administrative CLI"] --> ipc
-    ipc --> admin["Local administrative services"]
-    odoo["Odoo Device Adapter"] --> network["Generic device protocol"]
+    center["Device Center"] -.->|once| registration["Key Registration: peer-checked pipe or socket"]
+    center --> adminproto["Administrative protocol over loopback Iroh"]
+    cli["Local administrative CLI"] --> adminproto
+    odoo["Odoo POS Device Adapter with the WebAssembly SDK"] --> relay["Agent's embedded relay over ws://"]
+    relay --> network["Generic device protocol"]
     other["Other integrations"] --> network
-    network --> remote["Iroh transport candidate"]
+    network --> remote["Iroh transport"]
     remote --> admission["Pairing and Client Grants"]
     subgraph agent["Rust Agent target"]
-        admin --> authority["Authorization and application services"]
+        registration --> authority
+        adminproto --> authority["Authorization and application services"]
         admission --> authority
         authority --> runtime["Durable Device Work and events"]
         runtime --> drivers["Drivers"]
@@ -83,63 +90,71 @@ flowchart LR
 | --- | --- | --- |
 | Agent | Identity, grants, Devices, queues, leases, state, events, local audit | Final authority for Device access |
 | Device Center | Approval UI, Device Health, diagnostics, service controls | No direct hardware execution |
-| SDK | Client identity, connection lifecycle, typed requests, reconciliation | Library inside the Client, not another service |
+| SDK | Client identity, connection lifecycle, typed requests, reconciliation | Rust library inside the Client, not another service; compiled to WebAssembly for browser Clients |
 | Device Adapter | Business workflow, rendering, external identifiers | Converts application intent into generic Device Work |
 | Transport | Connection establishment, authenticated transport identity, byte delivery | No application permission decisions |
 | Relay and address lookup | Reachability and forwarding | No grants, Device Work queue, or execution authority |
-| Optional Controller | Explicitly delegated fleet policy and coordination | Cannot become a prerequisite for local operation |
+| Optional Controller | Explicitly delegated fleet policy and coordination | A paired Client with a fleet Client Grant; cannot become a prerequisite for local operation |
 
-Local administration and device operations are distinct method surfaces.
-Remote Clients cannot acquire local administrative methods through a device
-grant. Both surfaces call the same authorization and runtime services.
+Local administration and device operations are distinct method surfaces with
+distinct protocol identifiers. Remote Clients cannot acquire local
+administrative methods through a device grant. Both surfaces call the same
+authorization and runtime services.
 
-Generated transport models stay behind the client boundary. Drivers and runtime
-services use domain types. Dependency injection stays at the composition root.
+Wire types stay in the contract crate and behind the SDK. Drivers and runtime
+services use domain types. The composition root wires modules through
+constructors, without a dependency injection framework.
 
 ## Technology baseline
 
 | Area | Status | Choice and reason |
 | --- | --- | --- |
-| Local byte transport | Selected | `interprocess` with Tokio: Unix sockets and Windows named pipes through one API |
-| Local RPC | Selected | Tonic, Protobuf, and prost: typed methods, errors, and event streams |
-| Network transport | Recommended | Native Rust Iroh: peer identity, direct paths, and relay paths |
+| Network and local transport | Selected | Iroh 1.6 or later: key-based peer identity, direct paths, relay paths, loopback for local administration |
+| Typed calls and event streams | Selected | irpc 1.0 over Iroh: one Rust request enum serves in-process and remote callers |
+| Wire contract | Selected | One Rust contract crate; the Contract Major is part of each protocol identifier |
+| Key Registration channel | Selected | `interprocess` with Tokio: Unix sockets and Windows named pipes with OS peer checks |
 | Pairing authority | Required | Agent-owned Client Pairings and bounded Client Grants |
 | Identity protection | Recommended | Existing protected secret stores and maintained cryptographic libraries |
-| Durable state | Recommended | Agent-owned SQLite, with one migration owner at each implementation stage |
-| Local discovery | Optional | mDNS/DNS-SD for native Clients, with `mdns-sd` as the Rust candidate |
+| Durable state | Selected | Agent-owned SQLite through `rusqlite`; one actor owns the connection with `synchronous=FULL` |
+| Protocol and runtime cores | Recommended | Sans-IO state machines with time as an input, driven by thin Tokio shells |
+| Browser Clients | Selected | Rust SDK compiled to WebAssembly; Iroh through a relay embedded in Agent |
+| Device Center UI | Selected | Rune, pinned to one `dev` revision |
+| Local discovery | Optional | mDNS/DNS-SD for native Clients through Iroh address lookup |
 | First-pairing UI | Recommended | App link or QR invitation with explicit local approval |
 | Local diagnostics | Recommended | Structured tracing and a content-free Diagnostics Bundle |
 
-The local stack is selected. Implementation includes security and lifecycle
+The stack is selected. Implementation includes security and lifecycle
 validation, without a transport comparison or adoption experiment.
 
-Tonic encodes HTTP/2 inside local IPC. It requires no local TCP port or
-certificate enrollment. Inari still needs a Windows connector, connection
-identity, message limits, and administrative authorization.
+irpc encodes requests with postcard and opens one stream for each request.
+It has no schema evolution or cross-language interoperability by design.
+Inari therefore owns these rules:
 
-Protobuf is the recommended authoritative domain wire schema for the Rust
-redesign. Local administration can have separate methods in that schema.
-An Iroh protocol can reuse device messages without becoming a gRPC endpoint.
-The Iroh framing and protocol selection remain an open design detail.
+- A breaking contract change creates a new Contract Major and a new protocol identifier.
+- A compatible change only appends request variants. Agent skips unknown requests.
+- Browser Clients run the Rust SDK compiled to WebAssembly. No second wire implementation exists.
+- Inari sets its own message limit, far below the irpc default of 16 MiB.
 
 Existing OpenAPI, Pydantic, FastAPI, and Progenitor describe the current HTTP
-boundary. They are implementation evidence, not a second target domain schema.
-Any retained HTTP interface needs an explicit owner and generated mappings.
+boundary. They are implementation evidence, not a target schema. The Rust
+Agent removes them at cutover.
 
-The current Python Agent does not force the target core through FFI. Official
-Iroh Python bindings serve Python Clients. PyO3 and Maturin are optional only
-for an identified shared native module.
-
-## Protected local IPC
+## Protected local administration
 
 Device Center connects automatically under an authorized OS account.
 Installation establishes the local access policy. External QR pairing does not
 apply to this connection. Agent Administrator rights govern administrative methods.
 
-| OS | Required transport and admission behavior |
+Local administration has two steps. First, Key Registration binds the Device
+Center transport key to an Agent Administrator principal through a local
+channel with OS peer checks. Then every administrative call uses the
+administrative protocol over a loopback Iroh endpoint. Agent admits only
+registered keys to that protocol.
+
+| OS | Key Registration channel and peer checks |
 | --- | --- |
-| Windows | Named pipe with an explicit DACL, remote-client rejection, and first-instance protection; connected-client token authorization |
-| Linux | Filesystem Unix socket in an Agent-owned directory; user/group policy and kernel peer credentials |
+| Windows | Named pipe with an explicit DACL, owner pinned to LocalSystem, remote-client rejection, and first-instance protection; client admitted by its MSIX package identity |
+| Linux | Filesystem Unix socket in an Agent-owned directory with group-only access; client binary path checked through `SO_PEERPIDFD` |
 | macOS | Filesystem Unix socket in a protected directory; effective peer user identity using macOS semantics |
 
 Both peers establish identity. A socket path or pipe name alone does not prove
@@ -151,11 +166,18 @@ The inspected `interprocess` 2.4.4 source supports custom Windows descriptors,
 remote rejection, first-instance protection, and native handle access.
 The [local IPC audit](../local-ipc-alternatives-research.md#interprocess-source-audit)
 contains the pinned source and OS references. Default Windows pipe permissions
-are insufficient for this design.
+are insufficient for this design. Firezone applies the same peer checks; see
+the [analogs research](../rust-architecture-analogs-research.md).
 
-OS credentials establish an account boundary. They do not distinguish every
-application under that account. The exact account policy and any additional
-application identity requirement need definition during local IPC implementation.
+The loopback endpoint binds to a loopback address and uses no relay or address
+lookup. Any local process can reach its port, so the registered key is the
+admission proof. A process that can read the Device Center private key acts as
+that administrator. This is the same limit that Firezone states for malware
+under the user's own account.
+
+The CLI shares the `inari` executable with the Agent service. A binary-path or
+package-identity check cannot tell them apart, so the CLI needs its own
+admission rule.
 
 Connection queues, message sizes, in-flight calls, and subscriber buffers are
 bounded. A slow subscriber receives an explicit recovery outcome. Its queue
@@ -226,9 +248,10 @@ App names and discovery results are untrusted labels. Proof binds the request
 to the Client key and exact Agent. A comparison code establishes that binding
 when the initial channel does not establish Agent identity.
 
-The browser path enforces its origin policy in addition to key identity.
-An application-supplied origin string is not independent proof of that origin.
-Delegated issuers can narrow Agent-approved access only under an explicit policy.
+A browser Client pairs like any other Client. Its Iroh transport key lasts one
+page session. Its durable identity is a non-exportable WebCrypto key, which
+signs a value bound to each connection. An application-supplied origin string
+is not proof of identity. Delegated issuers can narrow Agent-approved access only under an explicit policy.
 No Odoo assertion issuer or OIDC service is mandatory.
 
 ### Saved access and lifecycle
@@ -253,7 +276,7 @@ this authority rule.
 
 | Situation | Preferred user flow |
 | --- | --- |
-| Installed Device Center | Open the application; authorized local IPC connects automatically |
+| Installed Device Center | Open the application; Key Registration runs once, then the administrative protocol connects automatically |
 | Integration on the Agent Host | Select Connect Inari; an app link opens a bounded Pairing Request for approval |
 | Nearby native Client | Select a discovered Agent or scan its QR invitation; approve access |
 | Remote or headless Client | Import an invitation; approve locally through Device Center or an authenticated CLI |
@@ -277,20 +300,33 @@ Transport failure, Device Health, and Device Work outcome are separate states.
 The UI does not label startup as failure or relay use as an access error.
 Each blocked state identifies one useful next action and retains diagnostics.
 
-## Remote reachability and browser support
+## Remote reachability and browser applications
 
 Native Iroh Clients use direct paths when available and relays when required.
 Production uses configured managed or self-hosted relays. Public relay policy
-is not a production availability contract.
+is not a production availability contract. Pin Iroh 1.6 or later and require
+relay protocol version 3 on endpoints and relays.
 
-Browser Iroh builds use a relay under the documented browser restrictions.
-A browser cannot open Agent IPC or browse mDNS directly. A complete browser
-SDK needs packaging, persistent identity, grant handling, and reconnect behavior.
+A browser cannot open UDP sockets, so a browser Iroh endpoint uses relays only.
+Agent therefore embeds an Iroh relay and serves it over plain `ws://` on
+loopback or the LAN. The POS page runs the Rust SDK in WebAssembly and dials
+the Agent `EndpointId` from its Device Binding through that relay. Iroh QUIC
+authenticates Agent end to end, so the path needs no certificate and works
+without internet access.
 
-**Open:** choose and validate the shipped browser path before network adoption.
-Iroh/WASM through a production relay is the preferred trial. A local HTTPS
-interface or native bridge is an alternative with explicit trust and packaging
-cost. Offline browser operation is not a proven property of the Iroh trial.
+Agent runs a second, relay-only endpoint for browsers. The main endpoint keeps
+managed relays, direct paths, and address lookup for native Clients. Both
+endpoints call the same Authority.
+
+| Agent shape | Chrome and Edge | Firefox | Safari |
+| --- | --- | --- | --- |
+| Workstation Agent on `ws://127.0.0.1` | Supported; Local Network Access permission or policy | Supported; Local Network Access prompt | Blocked |
+| Shared Agent Host on a LAN address | Supported; Local Network Access permission or policy | Blocked | Blocked |
+
+A force-installed browser extension with `inari` as its native messaging host
+covers the blocked cells. Add it only when a customer needs one of them. The
+[browser transport research](../browser-agent-transport-research.md) holds the
+evidence, the rejected candidates, and the prototype questions.
 
 mDNS/DNS-SD is optional native discovery. Records contain public identity and
 capability hints only. Discovery does not grant access. Address lookup refreshes
@@ -315,15 +351,20 @@ events use explicit gap behavior and never fabricate missed readings.
 
 Protected keys, grants, revocation, work records, and migration ownership
 survive restart. The implementation defines backup and restore behavior before
-cutover. Alembic owns current Python database changes. A Rust migration owner
-requires an explicit handover of that same database.
+cutover. The Rust Agent starts with a new store at cutover and imports nothing
+from the Python database. Installations run setup and pairing again. The
+`rusqlite` store is the only migration owner.
+
+One actor owns the SQLite connection and groups commands into transactions.
+Device Work uses `synchronous=FULL`. With `synchronous=NORMAL`, a power loss
+can roll back a transaction that Agent already reported as accepted.
 
 ## Protected state and diagnostics
 
 | State | Owner and handling |
 | --- | --- |
 | Agent application and transport private keys | Agent account's protected secret store; explicit key roles and versions |
-| Client private key | Client's protected persistent storage; browser storage follows the selected browser trust model |
+| Client private key | Client's protected persistent storage |
 | Client Pairings and Client Grants | Agent database with scope, expiry, revocation, and approved transport binding |
 | Pending Pairing Requests | Bounded nonce records with expiry and consumed state; default invalidates pending requests on restart |
 | Device Work and event recovery | Durable Agent state with Client ownership and authoritative execution evidence |
@@ -346,9 +387,9 @@ views instead of mandatory setup fields.
 
 | Technology | Admission condition |
 | --- | --- |
-| Zenoh | Retain only for a defined optional managed or data feature with its own lifecycle |
-| iceoryx2 or Zenoh SHM | Add only for a measured large-data need and a validated secure memory boundary |
-| D-Bus/zbus, XPC, ncalrpc | Add only for a required platform capability that portable local IPC cannot meet |
+| Zenoh | Removed at cutover; the Controller uses Iroh pairing and the generic contract |
+| iceoryx2 | Add only for a measured large-data need and a validated secure memory boundary |
+| D-Bus/zbus, XPC, ncalrpc | Add only for a required platform capability that the selected local channels cannot meet |
 | Tailcat | Network alternative if Iroh fails a required scenario; validate persistent multi-client use and Go packaging |
 | Magic Wormhole | Optional remote short-code bootstrap if QR or invitation links do not meet the workflow |
 | Iroh Blobs | Optional large-document transfer after version, binding, access, and retention validation |
@@ -360,9 +401,9 @@ need safe layouts; ordinary pointer-bearing Rust objects do not satisfy that
 requirement. The researched iceoryx2 cross-user limitation excludes its current
 development-permission workaround from production.
 
-Direct Tokio, tarpc, Cap’n Proto RPC, and NNG remain research background.
-They are not alternatives to implement or compare in this plan. Local transport
-and RPC use the selected interprocess and Tonic/Protobuf stack.
+Direct Tokio, tarpc, Cap’n Proto RPC, NNG, Tonic, and Protobuf remain research
+background. They are not alternatives to implement or compare in this plan.
+Local and remote calls use irpc over Iroh. Key Registration uses `interprocess`.
 
 `ipc-channel` is unsuitable for the default multi-client service design because
 of its unbounded channels and one-shot bootstrap. ZeroMQ ranks below the local
@@ -373,17 +414,35 @@ OpenZiti, Tailscale/Headscale, NetBird, Cloudflare Tunnel, zrok, and Pangolin ad
 coordination or connector prerequisites. They do not define the default product.
 CRDTs, gossip, and a broker cannot replace Agent execution authority.
 
+## Decision record
+
+These decisions were made on 2026-12-06. They replace earlier selections in
+this reference.
+
+| Decision | Choice | Reason |
+| --- | --- | --- |
+| Transport | Iroh for every Client, local and remote | One identity model and one authorization path; removes Zenoh, step-ca, mTLS, and HTTPS enrollment |
+| Typed calls | irpc over Iroh, one Rust contract crate | One request enum for in-process and remote callers; no code generation |
+| Local administration | Key Registration over a peer-checked pipe or socket, then the administrative protocol over loopback Iroh ([ADR-0044](../adr/0044-register-local-administrator-keys-through-the-os.md)) | Firezone-grade admission without a second RPC framework and schema |
+| Browser applications | Rust SDK in WebAssembly through a relay embedded in Agent; extension and native messaging host only on demand | Offline LAN printing without local HTTPS; Agent identity pinned by `EndpointId` |
+| Controller | Retained as a paired Client with a fleet Client Grant | Keeps fleet features without a separate enrollment plane |
+| Data cutover | New store after a POS Drain; no import from the Python database ([ADR-0045](../adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)) | No compatibility code; one re-pairing for each installation |
+| Durable state | `rusqlite`, one actor-owned connection, `synchronous=FULL` | Fits a single-writer actor; no analog uses `sqlx` with SQLite |
+| Executables | `inari` (service and CLI) and Device Center | Device Center keeps its own identity for peer checks |
+| Device Center UI | Rune, pinned to one `dev` revision | Replaces GPUI platform workarounds with framework features |
+| Developer experience | The "do now" items in the [DX research](../rust-dx-research.md#do-now) ship with this reference | The first Rust crate starts under the final lints, profiles, and gate |
+
 ## Open decisions and required results
 
 | Decision | Required result | Resolve before |
 | --- | --- | --- |
-| OS accounts and application identity | Installer policy, both-peer authentication, real-account test evidence | Local IPC completion |
-| Wire schema and Iroh framing | One schema owner, method permissions, Contract Major, framing and limits | Network implementation |
-| Browser path and offline needs | Working browser flow, recovery behavior, production relay plan | Network adoption |
+| OS accounts and CLI admission | Installer policy, both-peer authentication, CLI admission rule, real-account test evidence | Local administration completion |
+| Contract rules | Method permissions, Contract Major identifiers, message limits, unknown-request handling | Network implementation |
 | Key binding and recovery | Proof format, key roles, rotation and restore rules | Persistent pairing adoption |
+| Browser binding and post-quantum posture | Per-connection binding proof, key exchange, and envelope KEM | Browser path implementation |
 | Resource bounds | Measured payloads, finite limits, slow-client outcomes | Release validation |
-| Rust storage and Driver cutover | Migration owner, data retention, replacement boundary, working device evidence | Runtime cutover |
-| Managed feature disposition | Retain or remove decision for each existing managed surface | Release cutover |
+| Driver cutover | Replacement boundary and working device evidence for each Driver | Runtime cutover |
+| Rune revision policy | Owner, update interval, and the headless scenes that gate an update | Device Center migration |
 | Production operations | Relay and lookup owners, availability, abuse controls, metadata policy, operating cost | Remote release |
 
 An open decision requires a concrete result, not another candidate list.
@@ -393,16 +452,19 @@ requires a new explicit design decision.
 
 ## Research index
 
-All evidence dates are 2026-10-08. Revalidate changing library and platform facts
-at adoption. The notes contain no Inari performance benchmark or clean-install proof.
+Evidence dates are 2026-10-08, except the Rust and browser notes, which are
+dated 2026-12-06. Revalidate changing library and platform facts at adoption. The notes contain no Inari performance benchmark or clean-install proof.
 
 | Subject | Evidence and when to read it |
 | --- | --- |
 | Current friction and Odoo coupling | [Connection research](../connection-simplification-research.md): before the contract inventory |
 | Iroh, Tailcat, overlays, relays | [Network alternatives](../inari-connectivity-alternatives-research.md): before remote transport adoption |
 | Pairing, discovery, Python, updates, diagnostics | [Supplementary technologies](../pairing-and-sdk-technologies-research.md): before the relevant feature |
-| OS local security and selected stack | [Local IPC audit](../local-ipc-alternatives-research.md): before local IPC implementation |
-| RPC and messaging alternatives | [RPC candidates](../local-ipc-rpc-candidates-research.md): background rationale for the selected stack |
+| OS local security and Key Registration | [Local IPC audit](../local-ipc-alternatives-research.md): before Key Registration implementation |
+| RPC and messaging alternatives | [RPC candidates](../local-ipc-rpc-candidates-research.md): background for the earlier local stack |
+| Analog Rust projects | [Architecture analogs](../rust-architecture-analogs-research.md): before designing a module, the local administration channel, or storage |
+| Rust developer experience | [DX research](../rust-dx-research.md): before changing workspace configuration, CI, tests, or packaging |
+| Browser to Agent transport | [Browser transport research](../browser-agent-transport-research.md): before the browser SDK, the embedded relay, or browser pairing |
 
 Primary sources are linked beside the relevant findings in those notes.
 The target design and acceptance rules remain in this directory.

@@ -34,7 +34,7 @@ The Agent component that implements a Device protocol and exposes its Device Cap
 _Avoid_: Device Adapter, integration
 
 **Controller**:
-An optional service for explicitly delegated fleet policy and coordination.
+An optional fleet service that acts as a Client with an explicitly delegated fleet Client Grant.
 _Avoid_: relay, Agent, required pairing server
 
 ## Device authority
@@ -76,6 +76,10 @@ _Avoid_: ticket, local token, shared credential
 **Pairing Request**:
 A time-limited request that binds a proposed Client identity, target Agent, and requested access for local approval.
 _Avoid_: login, reusable bearer grant
+
+**Key Registration**:
+The one-time binding of a local Client's transport key to an Agent Administrator, verified by the operating system.
+_Avoid_: pairing, login, enrollment
 
 **Agent Administrator**:
 An OS-authorized person with permission to administer Agent through a protected local interface.

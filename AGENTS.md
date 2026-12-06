@@ -54,7 +54,9 @@ device contracts, read [the target glossary](docs/connectivity/CONTEXT.md),
 [connectivity reference](docs/connectivity/README.md),
 [implementation stages](docs/connectivity/implementation.md), and
 [Rust craft standard](docs/connectivity/rust-craft.md).
-They record the selected local stack, required behavior, and remaining technology choices.
+They record the selected stack, the decision record, required behavior, and remaining technology choices.
+Read the [architecture analogs](docs/rust-architecture-analogs-research.md) and
+[Rust DX research](docs/rust-dx-research.md) before designing a Rust module or changing workspace tooling.
 Apply `hadronomy-skills:rust-craft` for Rust work and `codebase-design` for module boundaries.
 Complete implementation, validation, and craft review before starting the next stage.
 Current managed transport rules below describe the existing implementation.
@@ -74,6 +76,12 @@ mbx keeps the crate cache and the build output off the internal disk and reuses
 compiled work across checkouts and worktrees. It reads those paths from its own
 configuration, so an `mbx` command needs no environment variables in front of
 it. `mbx doctor` checks the setup.
+
+Every crate inherits the lint table in the root `Cargo.toml`. Fix a warning by
+changing the code. When a lint is wrong for one item, put
+`#[expect(lint, reason = "...")]` on that item; never use `#[allow]`.
+`just check` is the one gate. It runs Clippy with warnings denied, the tests
+through nextest, the doctests, `typos`, `cargo-deny`, `cargo-shear`, and `zizmor`.
 
 ## 1. Core Standard
 

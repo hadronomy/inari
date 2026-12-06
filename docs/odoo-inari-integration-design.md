@@ -3367,3 +3367,5 @@ cannot leave an installed surface incomplete.
 - [Model Managed Work separately from Print Jobs](./adr/0041-model-managed-work-separately-from-print-jobs.md)
 - [Separate signing identities by trust boundary](./adr/0042-separate-signing-identities-by-trust-boundary.md)
 - [Use durable scoped Decommission Runs](./adr/0043-use-durable-scoped-decommission-runs.md)
+- [Register local administrator keys through the OS](./adr/0044-register-local-administrator-keys-through-the-os.md)
+- [Cut over to the Rust Agent with a fresh store](./adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)

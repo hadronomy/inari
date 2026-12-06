@@ -30,7 +30,7 @@ Device Work submission, Outcome Unknown, and Job Reconciliation.
 Use these examples to reject APIs that expose unnecessary setup or recovery steps.
 
 The examples describe the proposed interface. Compile them against the completed
-implementation during validation. Generated Tonic methods alone do not establish
+implementation during validation. Generated protocol methods alone do not establish
 the SDK's caller experience.
 
 ## Build deep modules
@@ -45,7 +45,7 @@ connection state. Agent application services own authorization and Device Work
 semantics. Drivers own Device protocol behavior. The composition root assembles
 these modules and their platform dependencies.
 
-Keep generated Protobuf models, Tonic channels, Iroh framing, and OS handles
+Keep contract request enums, irpc clients, Iroh connections, and OS handles
 inside their owning boundaries. Map wire values into validated domain types.
 Keep Device Adapter business fields outside Agent authority and core SDK types.
 
@@ -119,9 +119,20 @@ Set resource budgets during design, then validate them after implementation.
 
 ## Own async execution and physical effects
 
-Use Tokio for the selected local stack. Keep pure domain decisions synchronous
+Use Tokio for the selected stack. Keep pure domain decisions synchronous
 when they need no I/O. Assign an owner to every task, queue, connection, and
 subscription. Bound concurrency and queued bytes as well as message counts.
+
+Write pairing, the SDK connection lifecycle, and the Device Work engine as
+sans-IO state machines. A core receives events and the current time as inputs
+and returns effects. It does no I/O, reads no clock, spawns no task, and
+contains no `.await`. A thin Tokio shell performs the effects. Test the core
+with seeded simulations and snapshots. The
+[analogs research](../rust-architecture-analogs-research.md) records the
+Firezone and noq evidence for this rule.
+
+Give each owned resource one actor, one bounded channel, and one message enum.
+One actor owns the SQLite connection and groups commands into transactions.
 
 Use existing Tokio and `tokio-util` facilities when they meet the requirement.
 Specify cancellation propagation, task supervision, draining, and shutdown.
@@ -143,15 +154,15 @@ Read `Cargo.toml`, `rust-toolchain.toml`, `rustfmt.toml`, any `clippy.toml`,
 repository instructions, and two neighboring files before editing Rust.
 Use the repository's shared manifest and formatting conventions.
 
-The inspected checkout uses edition 2024, a `stable` toolchain, and a root
-`rustfmt.toml`. It has no declared workspace MSRV or shared workspace lint table.
-Recheck these facts in stage 0. Establish an explicit minimum supported Rust
-version, toolchain update policy, inherited workspace lints, and CI checks.
-Select policies for Inari's platform and dependency requirements.
+The workspace uses edition 2024 and pins its toolchain in `rust-toolchain.toml`.
+`[workspace.package] rust-version` equals the pinned toolchain, because CI
+tests no older compiler. Every crate inherits `[workspace.lints]`.
+`clippy.toml` allows unwrap, print, and `dbg!` in tests only, and lists the
+disallowed methods. Move the pin and `rust-version` together in one change.
 
 Preserve the existing formatting configuration unless an intentional repository
 decision changes it. Prefer stable rustfmt options and one checked configuration.
-Run `mbx fmt --all -- --check`. Never format generated code by hand.
+Run `mbx fmt --all --check`. Never format generated code by hand.
 Review build profiles with measurements; do not copy a compiler project's profile.
 
 Keep imports at the top, names explicit, and related implementations easy to find.
@@ -167,7 +178,7 @@ Before adding a library, inspect existing dependencies, current documentation,
 types, features, and source when necessary. Record maintenance, license,
 MSRV, platform support, API fit, build cost, and the complexity it removes.
 Keep features additive and validate documented feature combinations.
-Pin selected protocol tooling and reproduce schema generation.
+Pin the selected protocol crates and keep contract fixtures stable.
 
 ## Stage completion gate
 
