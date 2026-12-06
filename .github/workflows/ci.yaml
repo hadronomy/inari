@@ -1,0 +1,49 @@
+name: Repository hygiene
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Spelling, supply chain and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned tools
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+        with:
+          install_args: >-
+            typos
+            zizmor
+            aqua:EmbarkStudios/cargo-deny
+            github:Boshen/cargo-shear
+          cache: true
+
+      - name: Check spelling
+        run: typos
+
+      - name: Check advisories, licenses, bans and sources
+        run: cargo-deny --locked check
+
+      - name: Check for unused Rust dependencies
+        run: cargo-shear
+
+      - name: Audit GitHub workflows
+        run: zizmor --offline .github/workflows

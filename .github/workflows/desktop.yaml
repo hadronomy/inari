@@ -39,6 +39,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  CARGO_BUILD_WARNINGS: deny
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
@@ -128,8 +129,6 @@ jobs:
           --package inari-device-center
           --all-targets
           --all-features
-          --
-          -D warnings
 
       - name: Test native client
         run: >-
