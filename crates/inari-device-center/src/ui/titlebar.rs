@@ -155,12 +155,20 @@ fn drag_region(id: &'static str) -> impl IntoElement {
 
 /// Minimise, maximise and close. Absent on macOS, which draws its own.
 #[cfg(target_os = "macos")]
-fn controls(_: &'static str, _: &mut Window, _: &mut gpui::App) -> Option<gpui::Div> {
+fn controls(
+    _: &'static str,
+    _: &mut Window,
+    _: &mut gpui::App,
+) -> impl IntoIterator<Item = gpui::Div> {
     None
 }
 
 #[cfg(not(target_os = "macos"))]
-fn controls(chrome_id: &'static str, window: &mut Window, cx: &mut gpui::App) -> Option<gpui::Div> {
+fn controls(
+    chrome_id: &'static str,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) -> impl IntoIterator<Item = gpui::Div> {
     let theme = cx.inari();
     // The glyph reports what the button will do next, so a maximised window
     // offers restore rather than claiming it can maximise again.
@@ -169,39 +177,37 @@ fn controls(chrome_id: &'static str, window: &mut Window, cx: &mut gpui::App) ->
     } else {
         ("window-maximize", IconName::WindowMaximize)
     };
-    Some(
-        div()
-            .h_flex()
-            .items_center()
-            .h_full()
-            .flex_none()
-            .child(caption(
-                chrome_id,
-                "window-minimize",
-                IconName::WindowMinimize,
-                WindowControlArea::Min,
-                theme.wash_hover,
-                theme.text,
-            ))
-            .child(caption(
-                chrome_id,
-                maximize_id,
-                maximize_icon,
-                WindowControlArea::Max,
-                theme.wash_hover,
-                theme.text,
-            ))
-            .child(caption(
-                chrome_id,
-                "window-close",
-                IconName::WindowClose,
-                WindowControlArea::Close,
-                // The one control that ends the session says so in the colour
-                // every desktop already uses for it.
-                gpui::rgb(0xc42b1c).into(),
-                gpui::white(),
-            )),
-    )
+    [div()
+        .h_flex()
+        .items_center()
+        .h_full()
+        .flex_none()
+        .child(caption(
+            chrome_id,
+            "window-minimize",
+            IconName::WindowMinimize,
+            WindowControlArea::Min,
+            theme.wash_hover,
+            theme.text,
+        ))
+        .child(caption(
+            chrome_id,
+            maximize_id,
+            maximize_icon,
+            WindowControlArea::Max,
+            theme.wash_hover,
+            theme.text,
+        ))
+        .child(caption(
+            chrome_id,
+            "window-close",
+            IconName::WindowClose,
+            WindowControlArea::Close,
+            // The one control that ends the session says so in the colour
+            // every desktop already uses for it.
+            gpui::rgb(0xc42b1c).into(),
+            gpui::white(),
+        ))]
 }
 
 /// One caption button.
