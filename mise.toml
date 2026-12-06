@@ -32,10 +32,3 @@ yq = "4.53.3"
 typst = "0.14.2"
 tinymist = "0.14.2"
 
-# Route every `cargo` command through mbx, so a contributor who types `cargo`
-# still shares the compiled-work cache with CI and other worktrees.
-[wrappers.cargo]
-command = "mbx"
-
-[wrappers.cargo.env]
-MBX_CARGO_SHIM_MODE = "1"

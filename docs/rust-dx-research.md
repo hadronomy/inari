@@ -88,15 +88,10 @@ sccache.
   crate or a `bacon.toml`; oxc uses `watchexec` through `just watch` ([oxc](https://github.com/oxc-project/oxc/blob/9116f9dc008f98f3cabc4303889845c8935f5a6e/justfile#L87-L91)).
   zed and iroh use sccache. Inari uses `mbx`, which shares compiled work across worktrees
   and saves the CI cache only from default-branch pushes ([mbx](https://github.com/jdx/mr-boxington)).
-- **Route every `cargo` call through `mbx`.** mise does this for its own repository
-  ([mise](https://github.com/jdx/mise/blob/513abdb50314cf711f1e83c8f03ce3893bd1334f/mise.toml#L36-L38)). Reason: tools that spawn `cargo` (cargo-leptos, maturin) also hit
-  the cache.
-
-  ```toml
-  [wrappers.cargo]
-  command = "mbx"
-  env = { MBX_CARGO_SHIM_MODE = "1" }
-  ```
+- **Do not route `cargo` through `mbx` in `mise.toml`.** mise does this for its own repository
+  ([mise](https://github.com/jdx/mise/blob/513abdb50314cf711f1e83c8f03ce3893bd1334f/mise.toml#L36-L38)).
+  In Inari, most CI jobs install only some mise tools, so a `[wrappers.cargo]` entry breaks
+  every job without `mbx`. The `justfile` and `AGENTS.md` write `mbx` explicitly instead.
 
 - **Editor settings in the repository.** oxc checks in
   `"rust-analyzer.cargo.features": "all"` "matching the `ck` and `lint` aliases ... CI
@@ -447,7 +442,7 @@ The common pattern: deterministic commands, written rules, and checks that fail.
 6. Add licenses, `[bans] deny = ["native-tls", "openssl"]`, and `allow-git` for the
    pinned `tower-sessions-stores` revision. File: `deny.toml`.
 7. Add `cargo-nextest`, `cargo-deny`, `cargo-shear`, `cargo-insta`, `typos`, and `zizmor`,
-   and the `[wrappers.cargo]` entry. File: `mise.toml`.
+   but no `[wrappers.cargo]` entry. File: `mise.toml`.
 8. Make `just check` the one gate: `mbx nextest run`, `mbx test --doc`, `cargo deny check`,
    `cargo shear`, `typos`. File: `justfile`.
 9. Set `CARGO_BUILD_WARNINGS: deny` and drop `-- -D warnings`; add zizmor and a
