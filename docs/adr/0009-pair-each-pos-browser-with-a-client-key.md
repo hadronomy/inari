@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0047"]
 ---
 
 # Pair each POS browser with a client key

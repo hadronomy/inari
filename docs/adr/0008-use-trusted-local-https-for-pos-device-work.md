@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0047"]
 ---
 
 # Use trusted local HTTPS for POS device work

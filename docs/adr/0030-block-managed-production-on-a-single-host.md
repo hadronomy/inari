@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0046"]
 ---
 
 # Block managed production on a single host

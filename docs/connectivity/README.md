@@ -115,6 +115,7 @@ constructors, without a dependency injection framework.
 | Key Registration channel | Selected | `interprocess` with Tokio: Unix sockets and Windows named pipes with OS peer checks |
 | Pairing authority | Required | Agent-owned Client Pairings and bounded Client Grants |
 | Identity protection | Recommended | Existing protected secret stores and maintained cryptographic libraries |
+| Key exchange | Selected | X25519MLKEM768 only: aws-lc-rs on native targets, a pure-Rust ML-KEM crate in WebAssembly |
 | Durable state | Selected | Agent-owned SQLite through `rusqlite`; one actor owns the connection with `synchronous=FULL` |
 | Protocol and runtime cores | Recommended | Sans-IO state machines with time as an input, driven by thin Tokio shells |
 | Browser Clients | Selected | Rust SDK compiled to WebAssembly; Iroh through a relay embedded in Agent |
@@ -424,8 +425,9 @@ this reference.
 | Transport | Iroh for every Client, local and remote | One identity model and one authorization path; removes Zenoh, step-ca, mTLS, and HTTPS enrollment |
 | Typed calls | irpc over Iroh, one Rust contract crate | One request enum for in-process and remote callers; no code generation |
 | Local administration | Key Registration over a peer-checked pipe or socket, then the administrative protocol over loopback Iroh ([ADR-0044](../adr/0044-register-local-administrator-keys-through-the-os.md)) | Firezone-grade admission without a second RPC framework and schema |
-| Browser applications | Rust SDK in WebAssembly through a relay embedded in Agent; extension and native messaging host only on demand | Offline LAN printing without local HTTPS; Agent identity pinned by `EndpointId` |
-| Controller | Retained as a paired Client with a fleet Client Grant | Keeps fleet features without a separate enrollment plane |
+| Browser applications | Rust SDK in WebAssembly through a relay embedded in Agent; extension and native messaging host only on demand ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) | Offline LAN printing without local HTTPS; Agent identity pinned by `EndpointId` |
+| Post-quantum posture | X25519MLKEM768 only on every endpoint; X-Wing HPKE envelopes; Ed25519 and ML-DSA-65 on the authority bundle ([ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md)) | Recorded sessions cannot be decrypted later; no classical downgrade path |
+| Controller | Retained as a paired Client with a fleet Client Grant ([ADR-0046](../adr/0046-carry-the-managed-plane-over-iroh.md)) | Keeps fleet features without a separate enrollment plane |
 | Data cutover | New store after a POS Drain; no import from the Python database ([ADR-0045](../adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)) | No compatibility code; one re-pairing for each installation |
 | Durable state | `rusqlite`, one actor-owned connection, `synchronous=FULL` | Fits a single-writer actor; no analog uses `sqlx` with SQLite |
 | Executables | `inari` (service and CLI) and Device Center | Device Center keeps its own identity for peer checks |
@@ -439,7 +441,7 @@ this reference.
 | OS accounts and CLI admission | Installer policy, both-peer authentication, CLI admission rule, real-account test evidence | Local administration completion |
 | Contract rules | Method permissions, Contract Major identifiers, message limits, unknown-request handling | Network implementation |
 | Key binding and recovery | Proof format, key roles, rotation and restore rules | Persistent pairing adoption |
-| Browser binding and post-quantum posture | Per-connection binding proof, key exchange, and envelope KEM | Browser path implementation |
+| Browser ML-KEM provider | A released pure-Rust X25519MLKEM768 group for `wasm32-unknown-unknown`, measured for size | Browser path release |
 | Resource bounds | Measured payloads, finite limits, slow-client outcomes | Release validation |
 | Driver cutover | Replacement boundary and working device evidence for each Driver | Runtime cutover |
 | Rune revision policy | Owner, update interval, and the headless scenes that gate an update | Device Center migration |
@@ -452,8 +454,8 @@ requires a new explicit design decision.
 
 ## Research index
 
-Evidence dates are 2026-10-08, except the Rust and browser notes, which are
-dated 2026-12-06. Revalidate changing library and platform facts at adoption. The notes contain no Inari performance benchmark or clean-install proof.
+Evidence dates are 2026-10-08, except the Rust, browser, and post-quantum
+notes, which are dated 2026-12-06. Revalidate changing library and platform facts at adoption. The notes contain no Inari performance benchmark or clean-install proof.
 
 | Subject | Evidence and when to read it |
 | --- | --- |
@@ -465,6 +467,7 @@ dated 2026-12-06. Revalidate changing library and platform facts at adoption. Th
 | Analog Rust projects | [Architecture analogs](../rust-architecture-analogs-research.md): before designing a module, the local administration channel, or storage |
 | Rust developer experience | [DX research](../rust-dx-research.md): before changing workspace configuration, CI, tests, or packaging |
 | Browser to Agent transport | [Browser transport research](../browser-agent-transport-research.md): before the browser SDK, the embedded relay, or browser pairing |
+| Post-quantum cryptography | [Post-quantum research](../post-quantum-research.md): before configuring an endpoint provider, HPKE, or the authority bundle signature |
 
 Primary sources are linked beside the relevant findings in those notes.
 The target design and acceptance rules remain in this directory.

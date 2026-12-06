@@ -3369,3 +3369,6 @@ cannot leave an installed surface incomplete.
 - [Use durable scoped Decommission Runs](./adr/0043-use-durable-scoped-decommission-runs.md)
 - [Register local administrator keys through the OS](./adr/0044-register-local-administrator-keys-through-the-os.md)
 - [Cut over to the Rust Agent with a fresh store](./adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)
+- [Carry the managed plane over iroh](./adr/0046-carry-the-managed-plane-over-iroh.md)
+- [Reach the Agent from POS browsers through an embedded relay](./adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)
+- [Use hybrid post-quantum key exchange](./adr/0048-use-hybrid-post-quantum-key-exchange.md)

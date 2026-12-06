@@ -29,3 +29,7 @@ datas = "datas"
 Parms = "Parms"
 # TrueType glyph location table.
 loca = "loca"
+# CBOR Object Signing and Encryption (RFC 9052).
+COSE = "COSE"
+# The hax verification toolchain used by libcrux.
+hax = "hax"

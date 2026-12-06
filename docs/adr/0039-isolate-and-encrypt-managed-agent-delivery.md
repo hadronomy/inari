@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0046", "0048"]
 ---
 
 # Isolate and encrypt managed Agent delivery

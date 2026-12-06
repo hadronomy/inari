@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0047"]
 ---
 
 # Use one deep POS device module
