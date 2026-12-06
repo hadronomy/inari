@@ -1,0 +1,62 @@
+[graph]
+all-features = true
+
+[advisories]
+# Every advisory fails the check. An exception names the advisory, the path
+# that brings it in, and why Inari is not exposed or cannot move yet. Delete
+# the entry when the fix reaches Cargo.lock.
+ignore = [
+  { id = "RUSTSEC-2023-0071", reason = "rsa via jsonwebtoken and openidconnect. Marvin attacks RSA private-key operations; Inari only verifies RS256 signatures and holds no RSA key." },
+  { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile is unmaintained. inari-router, Zenoh and Zed's reqwest fork use it; they leave with the iroh transport and the Rune Device Center." },
+  { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.39 via wayland-scanner, a proc macro that parses the Wayland protocol files at build time; no untrusted XML." },
+  { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.39 via wayland-scanner, a proc macro that parses the Wayland protocol files at build time; no untrusted XML." },
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via elliptic-curve 0.13 (p256, p384). The fix is crypto-bigint 0.7, which elliptic-curve 0.13 cannot use." },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained. The Rust Agent port replaces chrono with jiff." },
+  { id = "RUSTSEC-2026-0592", reason = "url 2.5.9 is younger than registry.global-min-publish-age; Dependabot raises it when it ages in." },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1 via ed25519-dalek 2. Its AVX-512 backend compiles only under cfg(nightly); Inari builds on stable." },
+]
+
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "NCSA",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards         = "deny"
+# Workspace crates depend on each other by path and are never published.
+allow-wildcard-paths = true
+# rustls is the only TLS stack; a second one doubles the audit surface.
+deny = [{ crate = "native-tls" }, { crate = "openssl" }, { crate = "openssl-sys" }]
+
+[sources]
+allow-git = [
+  # gpui with the GPU-effects mechanism; see [patch.crates-io] in Cargo.toml.
+  "https://github.com/hadronomy/zed",
+  # Zed's forks that gpui depends on at the pinned revision.
+  "https://github.com/zed-industries/async-tar",
+  "https://github.com/zed-industries/font-kit",
+  "https://github.com/zed-industries/reqwest.git",
+  "https://github.com/zed-industries/scap",
+  "https://github.com/zed-industries/xim-rs.git",
+  # tower-sessions-sqlx-store with SQLx 0.9; see Cargo.toml.
+  "https://github.com/maxcountryman/tower-sessions-stores",
+]
+unknown-git = "deny"
+unknown-registry = "deny"

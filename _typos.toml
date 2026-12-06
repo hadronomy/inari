@@ -1,0 +1,31 @@
+[files]
+extend-exclude = [
+  # Vendored upstream source; fixes belong upstream.
+  "patches/",
+  # Translations are not English.
+  "*.po",
+  # Key material and hashes in test fixtures.
+  "crates/*/tests/fixtures/*.json",
+]
+
+[default]
+extend-ignore-re = [
+  # ZPL command mnemonics such as ^FO, ^JUS and ^ND.
+  "\\^[A-Z~][A-Z0-9]{1,2}",
+  # Windows SDDL access-control strings.
+  "\"[DOGS]:[^\"]*\\(A;[^\"]*\"",
+]
+
+[default.extend-identifiers]
+# Pydantic serializer option.
+ser_json_bytes = "ser_json_bytes"
+
+[default.extend-words]
+# ZPL field-origin command, also written without its caret.
+FO = "FO"
+# PyInstaller Analysis argument.
+datas = "datas"
+# PDF dictionary key /DecodeParms.
+Parms = "Parms"
+# TrueType glyph location table.
+loca = "loca"
