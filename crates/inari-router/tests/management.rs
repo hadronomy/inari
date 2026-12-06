@@ -13,13 +13,18 @@ fn client(root: &str, identity: Option<(String, String)>) -> reqwest::Client {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(3))
-        .tls_certs_only([reqwest::Certificate::from_pem(root.as_bytes()).unwrap()]);
+        .tls_certs_only([
+            reqwest::Certificate::from_pem(root.as_bytes()).expect("the test root is PEM")
+        ]);
     if let Some((certificate, key)) = identity {
         builder = builder.identity(
-            reqwest::Identity::from_pem(format!("{certificate}{key}").as_bytes()).unwrap(),
+            reqwest::Identity::from_pem(format!("{certificate}{key}").as_bytes())
+                .expect("the test identity is PEM"),
         );
     }
-    builder.build().unwrap()
+    builder
+        .build()
+        .expect("the test client builds")
 }
 
 #[tokio::test]

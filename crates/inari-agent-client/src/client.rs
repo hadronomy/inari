@@ -643,7 +643,13 @@ where
         {
             AgentClientError::Rejected
         },
-        error => AgentClientError::invalid_response(error),
+        error @ (progenitor_client::Error::InvalidRequest(_)
+        | progenitor_client::Error::InvalidUpgrade(_)
+        | progenitor_client::Error::ErrorResponse(_)
+        | progenitor_client::Error::ResponseBodyError(_)
+        | progenitor_client::Error::InvalidResponsePayload(..)
+        | progenitor_client::Error::UnexpectedResponse(_)
+        | progenitor_client::Error::Custom(_)) => AgentClientError::invalid_response(error),
     }
 }
 

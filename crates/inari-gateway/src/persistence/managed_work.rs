@@ -121,7 +121,11 @@ impl GatewayRepository {
                     ManagedWorkStateValue::RecoveryUncertain,
                     "managed_work.recovery_uncertain",
                 )),
-                _ => None,
+                ManagedWorkStateValue::Accepted
+                | ManagedWorkStateValue::Rejected
+                | ManagedWorkStateValue::Canceled
+                | ManagedWorkStateValue::Expired
+                | ManagedWorkStateValue::RecoveryUncertain => None,
             };
             let mut update: managed_work::ActiveModel = model.into();
             if let Some((state, message_key)) = next_state {

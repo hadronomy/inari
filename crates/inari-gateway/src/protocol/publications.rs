@@ -100,7 +100,10 @@ impl AgentPublication {
     pub fn snapshot(&self) -> Option<&GatewaySnapshot> {
         match self {
             Self::StatusSnapshot { snapshot, .. } => Some(snapshot.as_ref()),
-            _ => None,
+            Self::CommandAccepted { .. }
+            | Self::CommandRejected { .. }
+            | Self::RuntimeEvent { .. }
+            | Self::Error { .. } => None,
         }
     }
 }

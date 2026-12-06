@@ -26,6 +26,7 @@ edition     = "2024"
 license     = "MIT"
 publish     = false
 repository  = "https://github.com/hadronomy/inari"
+rust-version = "1.100"
 version     = "0.1.0-alpha.1"
 
 [workspace.dependencies]
@@ -68,15 +69,14 @@ pkcs8 = { version = "0.10", features = ["pem"] }
 progenitor = "=0.14.0"
 progenitor-client = "=0.14.0"
 qrcode = "0.14"
-rayon = "1.10"
 raw-window-handle = "0.6"
+regress = "0.11.1"
 reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "query",
   "rustls",
   "stream",
 ] }
-regress = "0.11.1"
 rust-embed = "8"
 rustls = { version = "0.23.39", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 secrecy = "0.10"
@@ -143,6 +143,27 @@ zeroize = { version = "1", features = ["derive"] }
 zenoh = "1"
 
 
+# Every crate inherits this table through `[lints] workspace = true`. The
+# Clippy set follows Firezone and Mullvad: it keeps panics, debug output and
+# silent catch-all matches out of production code. Tests may unwrap, print and
+# use `dbg!`; clippy.toml allows those. An exception is an
+# `#[expect(lint, reason = "...")]` on the smallest scope, never an `#[allow]`.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+allow_attributes            = "warn"
+dbg_macro                   = "warn"
+print_stderr                = "warn"
+print_stdout                = "warn"
+redundant_clone             = "warn"
+undocumented_unsafe_blocks  = "warn"
+unnecessary_wraps           = "warn"
+unused_async                = "warn"
+unwrap_in_result            = "warn"
+unwrap_used                 = "warn"
+wildcard_enum_match_arm     = "warn"
+
 # Development builds must both compile fast and *run* fast: an unoptimized
 # gpui turns every interaction into visible lag, which pushes the dev loop
 # onto release builds where nothing is incremental. Two sources set this
@@ -170,7 +191,6 @@ debug = true
 
 [profile.release]
 debug       = 1
-incremental = true
 lto         = true
 opt-level   = 3
 strip       = "none"

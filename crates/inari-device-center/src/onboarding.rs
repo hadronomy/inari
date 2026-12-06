@@ -560,7 +560,8 @@ impl Onboarding {
                                     SetupProgressError::TimedOut if onboarding.snapshot.restart_required => {
                                         "The Agent still requires a restart. Select Restart Agent to try again.".into()
                                     },
-                                    error => error.to_string(),
+                                    error @ (SetupProgressError::Service(_)
+                                    | SetupProgressError::TimedOut) => error.to_string(),
                                 });
                             },
                         }

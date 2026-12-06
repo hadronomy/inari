@@ -54,7 +54,7 @@ impl RouterManagement for TestRouter {
         Box::pin(async move {
             let verified = policy
                 .verify(&SigningKey::from_bytes(&[71; 32]).verifying_key(), "test_fleet")
-                .unwrap();
+                .expect("the controller signs with the test key");
             Ok(RouterStatus {
                 generation: Some(policy.policy.generation),
                 digest: Some(verified.digest().into()),
@@ -176,7 +176,7 @@ async fn test_app(issuer: Arc<RecordingIssuer>) -> (axum::Router, OnboardingServ
                     router_id: "test_router".into(),
                     address: "https://router.example/"
                         .parse()
-                        .unwrap(),
+                        .expect("the test router URL is valid"),
                 }],
                 trusted_peer_common_names: vec!["controller_test".into()],
                 signing_key_file: "/test/policy-key".into(),
@@ -193,7 +193,7 @@ async fn test_app(issuer: Arc<RecordingIssuer>) -> (axum::Router, OnboardingServ
             SigningKey::from_bytes(&[71; 32]),
             Arc::new(TestRouter),
         )
-        .unwrap(),
+        .expect("router admission builds from the test config"),
     );
     let state = AppState::new_with_onboarding(
         loaded,
@@ -263,7 +263,7 @@ async fn assert_public_preview_and_setup_never_expose_invitation_secret() {
         setup
             .headers()
             .get("cache-control")
-            .unwrap(),
+            .expect("setup response should include Cache-Control"),
         "no-store"
     );
     let setup_body = to_bytes(setup.into_body(), usize::MAX)

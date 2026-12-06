@@ -258,7 +258,10 @@ fn response_error(error: RouterError) -> (StatusCode, String) {
         RouterError::InvalidPolicy(_) | RouterError::InvalidSignature | RouterError::NotCurrent => {
             StatusCode::BAD_REQUEST
         },
-        _ => StatusCode::SERVICE_UNAVAILABLE,
+        RouterError::NotReady(_)
+        | RouterError::Unavailable
+        | RouterError::Io(_)
+        | RouterError::Json(_) => StatusCode::SERVICE_UNAVAILABLE,
     };
     (status, error.to_string())
 }

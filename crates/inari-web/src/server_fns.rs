@@ -319,10 +319,27 @@ impl CertificateMode {
     }
 }
 
-#[server(prefix = "/_server/inari")]
-pub async fn load_controller_snapshot() -> Result<ControllerSnapshot, ControllerError> {
-    let context = use_context::<ControllerContext>().ok_or(ControllerError::Unavailable)?;
-    Ok(context.snapshot())
+pub use controller_snapshot::*;
+
+// `#[server]` copies lint attributes onto the struct and the client wrapper it
+// generates, so an expectation on the function itself can never be met. The
+// module is the smallest scope that holds the server body.
+#[cfg_attr(
+    feature = "ssr",
+    expect(clippy::unused_async, reason = "Leptos server functions must be async")
+)]
+mod controller_snapshot {
+    use leptos::prelude::*;
+
+    #[cfg(feature = "ssr")]
+    use super::ControllerContext;
+    use super::{ControllerError, ControllerSnapshot};
+
+    #[server(prefix = "/_server/inari")]
+    pub async fn load_controller_snapshot() -> Result<ControllerSnapshot, ControllerError> {
+        let context = use_context::<ControllerContext>().ok_or(ControllerError::Unavailable)?;
+        Ok(context.snapshot())
+    }
 }
 
 #[server(prefix = "/_server/inari")]

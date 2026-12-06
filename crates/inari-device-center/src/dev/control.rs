@@ -528,7 +528,6 @@ impl RenderOnce for Slider {
             // easily beat. A drag has already reported its value on every frame
             // it moved and owes nothing here.
             .on_click({
-                let key = key.clone();
                 let span = self.span.clone();
                 let change = self.change.clone();
                 let step = self.step;
@@ -898,7 +897,7 @@ pub fn text_row(
     input: &gpui::Entity<gpui_component::input::InputState>,
 ) -> impl IntoElement {
     let key = key.into();
-    field(theme, key.clone(), input)
+    field(theme, key, input)
         .child(label_text(theme, label.into()))
         .child(editor(theme, input))
 }

@@ -1,3 +1,5 @@
 [toolchain]
-channel    = "stable"
+channel    = "1.100.1"
 components = ["rustfmt", "clippy"]
+# The Leptos front end hydrates in the browser.
+targets = ["wasm32-unknown-unknown"]

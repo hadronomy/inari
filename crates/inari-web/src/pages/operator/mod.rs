@@ -24,7 +24,12 @@ fn OnboardingUnavailable(error: OnboardingError, refresh: RwSignal<u64>) -> impl
             "Your account cannot issue invitations",
             "Use an account with enrollment administration access.",
         ),
-        _ => (
+        OnboardingError::InvalidRequest(_)
+        | OnboardingError::NotFound
+        | OnboardingError::Conflict(_)
+        | OnboardingError::Unavailable
+        | OnboardingError::Internal
+        | OnboardingError::Transport => (
             "Service unavailable",
             "Invitations could not be loaded",
             "The controller did not complete the request. Try again in a moment.",

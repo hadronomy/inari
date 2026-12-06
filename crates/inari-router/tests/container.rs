@@ -36,10 +36,10 @@ impl Container {
             .arg(format!("type=bind,source={},target=/etc/inari-router,readonly", config.display()))
             .args([image, "--config", "/etc/inari-router/router.toml"])
             .output()
-            .unwrap();
+            .expect("docker runs");
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let id = String::from_utf8(output.stdout)
-            .unwrap()
+            .expect("docker prints a UTF-8 container id")
             .trim()
             .to_owned();
         assert!(
@@ -55,17 +55,18 @@ impl Container {
         let output = Command::new("docker")
             .args(["port", &self.0, port])
             .output()
-            .unwrap();
+            .expect("docker runs");
         assert!(output.status.success());
         String::from_utf8(output.stdout)
-            .unwrap()
+            .expect("docker prints a UTF-8 address")
             .trim()
             .parse()
-            .unwrap()
+            .expect("docker prints a socket address")
     }
 }
 
 impl Drop for Container {
+    #[expect(clippy::print_stderr, reason = "a failing test shows the container state and logs")]
     fn drop(&mut self) {
         if std::thread::panicking() {
             for arguments in [
@@ -108,7 +109,7 @@ fn policy(generation: u64, lifetime: chrono::Duration) -> SignedPolicy {
         },
         &SigningKey::from_bytes(&[11; 32]),
     )
-    .unwrap()
+    .expect("the test policy signs")
 }
 
 async fn data_session(directory: &Path, address: SocketAddr) -> Result<zenoh::Session, String> {
@@ -126,7 +127,9 @@ async fn data_session(directory: &Path, address: SocketAddr) -> Result<zenoh::Se
     });
     tokio::time::timeout(
         Duration::from_secs(3),
-        zenoh::open(zenoh::Config::from_json5(&config.to_string()).unwrap()),
+        zenoh::open(
+            zenoh::Config::from_json5(&config.to_string()).expect("the probe config is valid"),
+        ),
     )
     .await
     .map_err(|error| format!("data-plane connection timed out: {error}"))?

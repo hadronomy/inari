@@ -363,15 +363,14 @@ fn environment_rejects_openbao_connection_fields_in_payload_protection() {
             ),
             value.into(),
         )]));
-        match result.unwrap_err() {
-            ConfigError::Deserialize { source } => {
-                assert!(
-                    source
-                        .to_string()
-                        .contains(&format!("unknown field `{field}`"))
-                );
-            },
-            other => panic!("unexpected configuration error: {other}"),
-        }
+        let error = result.unwrap_err();
+        let ConfigError::Deserialize { source } = &error else {
+            panic!("unexpected configuration error: {error}");
+        };
+        assert!(
+            source
+                .to_string()
+                .contains(&format!("unknown field `{field}`"))
+        );
     }
 }

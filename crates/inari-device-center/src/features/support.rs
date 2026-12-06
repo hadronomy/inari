@@ -88,7 +88,7 @@ impl RenderOnce for SupportView {
                         "service-health",
                         self.agent.tone,
                         self.agent.label.clone(),
-                        self.agent.detail.clone(),
+                        self.agent.detail,
                     )
                     .when_some(recovery, |banner, recovery| banner.action(recovery.button())),
                 ),
@@ -204,7 +204,10 @@ impl Recovery {
             // restart is the fix; restarting a healthy one is not offered.
             ServiceState::Running if tone == Tone::Critical => Some(Self::Restart),
             ServiceState::Unavailable => Some(Self::Check),
-            _ => None,
+            ServiceState::Running
+            | ServiceState::Checking
+            | ServiceState::Starting
+            | ServiceState::NotInstalled => None,
         }
     }
 

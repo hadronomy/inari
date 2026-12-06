@@ -557,6 +557,10 @@ mod tests {
     use super::*;
     use inari_agent_client::{AgentEventKind, EventResource, SetupAccess};
 
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "the Result is the subscription's answer; a poisoned lock, a stopped runtime or a timeout is a broken fixture"
+    )]
     fn receive(
         runtime: &AgentRuntime,
         subscription: &mut AgentRuntimeSubscription,

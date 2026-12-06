@@ -60,9 +60,8 @@ pub fn router(state: &AppState) -> AppResult<Router<AppState>> {
     let mut router = Router::new()
         .merge(routes::system::router())
         .nest("/api", routes::api::router(state))
-        .leptos_routes_with_context(state, web_routes, provide_web_context, {
-            let leptos_options = leptos_options.clone();
-            move || inari_web::shell(leptos_options.clone())
+        .leptos_routes_with_context(state, web_routes, provide_web_context, move || {
+            inari_web::shell(leptos_options.clone())
         })
         .fallback_service(site_service)
         .layer(middleware::from_fn(ssr_render::serve));

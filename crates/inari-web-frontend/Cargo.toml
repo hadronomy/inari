@@ -8,6 +8,10 @@ edition.workspace     = true
 license.workspace     = true
 publish.workspace     = true
 repository.workspace  = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -19,4 +23,8 @@ leptos = { workspace = true, features = ["hydrate"] }
 wasm-bindgen.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# Never named in code: enabling `wasm_js` selects getrandom's browser backend.
 getrandom = { workspace = true, features = ["wasm_js"] }
+
+[package.metadata.cargo-shear]
+ignored = ["getrandom"]

@@ -1,4 +1,5 @@
 use std::error::Error as StdError;
+use std::io::{self, Write};
 use std::time::Duration;
 use std::{env, fmt, process};
 
@@ -65,8 +66,8 @@ enum ExampleError {
     Observability(#[from] inari_server::AppError),
     #[error("failed to serialize fake device payload")]
     Serialize(#[from] serde_json::Error),
-    #[error("failed to wait for shutdown signal")]
-    Signal(#[from] std::io::Error),
+    #[error("an I/O operation failed")]
+    Io(#[from] std::io::Error),
     #[error("Zenoh operation failed")]
     Zenoh(#[from] zenoh::Error),
     #[error("background task failed")]
@@ -132,7 +133,7 @@ impl FakeDeviceConfig {
         while let Some(argument) = args.next() {
             match argument.as_str() {
                 "-h" | "--help" => {
-                    print!("{HELP}");
+                    io::stdout().write_all(HELP.as_bytes())?;
                     process::exit(0);
                 },
                 "--connect" => {
@@ -234,7 +235,7 @@ async fn main() -> ExampleResult<()> {
         interval_ms = config.interval.as_millis(),
         "fake device ready"
     );
-    println!("Press CTRL-C to drop the liveliness token and stop the fake device.");
+    info!("press CTRL-C to drop the liveliness token and stop the fake device");
 
     signal::ctrl_c().await?;
     info!("shutdown requested");
