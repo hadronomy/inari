@@ -57,6 +57,8 @@ device contracts, read [the target glossary](docs/connectivity/CONTEXT.md),
 They record the selected stack, the decision record, required behavior, and remaining technology choices.
 Read the [architecture analogs](docs/rust-architecture-analogs-research.md) and
 [Rust DX research](docs/rust-dx-research.md) before designing a Rust module or changing workspace tooling.
+The pick tables in the [layer crates research](docs/rust-layer-crates-research.md) and the
+[modern Rust research](docs/rust-modern-craft-research.md) are the default crates and patterns for each layer.
 Apply `hadronomy-skills:rust-craft` for Rust work and `codebase-design` for module boundaries.
 Complete implementation, validation, and craft review before starting the next stage.
 Current managed transport rules below describe the existing implementation.

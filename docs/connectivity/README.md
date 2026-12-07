@@ -455,7 +455,8 @@ requires a new explicit design decision.
 ## Research index
 
 Evidence dates are 2026-10-08, except the Rust, browser, and post-quantum
-notes, which are dated 2026-12-06. Revalidate changing library and platform facts at adoption. The notes contain no Inari performance benchmark or clean-install proof.
+notes, which are dated 2026-12-06, and the modern Rust and layer crate notes,
+which are dated 2026-12-07. Revalidate changing library and platform facts at adoption. The notes contain no Inari performance benchmark or clean-install proof.
 
 | Subject | Evidence and when to read it |
 | --- | --- |
@@ -466,6 +467,8 @@ notes, which are dated 2026-12-06. Revalidate changing library and platform fact
 | RPC and messaging alternatives | [RPC candidates](../local-ipc-rpc-candidates-research.md): background for the earlier local stack |
 | Analog Rust projects | [Architecture analogs](../rust-architecture-analogs-research.md): before designing a module, the local administration channel, or storage |
 | Rust developer experience | [DX research](../rust-dx-research.md): before changing workspace configuration, CI, tests, or packaging |
+| Modern Rust language and craft | [Modern Rust research](../rust-modern-craft-research.md): before writing a stage's code, for language features, errors, async, tests, and observability |
+| Crates and patterns per layer | [Layer crates research](../rust-layer-crates-research.md): before designing `contract`, `engine`, the store, the Agent shell, `sdk`, or Device Center |
 | Browser to Agent transport | [Browser transport research](../browser-agent-transport-research.md): before the browser SDK, the embedded relay, or browser pairing |
 | Post-quantum cryptography | [Post-quantum research](../post-quantum-research.md): before configuring an endpoint provider, HPKE, or the authority bundle signature |
 
