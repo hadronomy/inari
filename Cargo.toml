@@ -36,29 +36,29 @@ aes-gcm = { version = "0.11", features = ["zeroize"] }
 axum = { version = "0.8", features = ["http1", "json", "macros", "tokio"] }
 axum-extra = { version = "0.12", features = ["typed-header"] }
 async-channel = "2"
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1.10"
 chrono = { version = "0.4.42", features = ["clock", "serde"] }
-config = "0.14"
+config = "0.15"
 console_error_panic_hook = "0.1"
 data-encoding = "2"
 directories = "6"
-ed25519-dalek = { version = "2", features = ["pkcs8", "pem", "rand_core", "zeroize"] }
+ed25519-dalek = { version = "3", features = ["pkcs8", "pem", "rand_core", "zeroize"] }
 eventsource-stream = { version = "0.2.3", default-features = false, features = ["std"] }
 fastrand = "2"
 futures-util = "0.3"
-getrandom = "0.3"
+getrandom = "0.4"
 gpui = "=0.2.2"
-gpui-component = "=0.5.1"
+gpui-component = "=0.6.1"
 hex = "0.4"
-html-escape = "0.2"
-hpke = { version = "0.14.0", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
+html-escape = "0.3"
+hpke = { version = "0.15.2", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
 http = "1.3"
 http-body = "1"
 human-panic = "2.0.8"
 humantime-serde = "1.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
-jsonwebtoken = { version = "10.4", default-features = false, features = ["rust_crypto", "use_pem"] }
+jsonwebtoken = { version = "12.0", default-features = false, features = ["rust_crypto", "use_pem"] }
 keyring = "4"
 leptos = { version = "0.8", features = ["nonce"] }
 leptos_axum = "0.8"
@@ -67,12 +67,12 @@ leptos_router = "0.8"
 mime = "0.3"
 openidconnect = { version = "4.0", default-features = false, features = ["reqwest", "rustls-tls"] }
 open = "5"
-pkcs8 = { version = "0.10", features = ["pem"] }
-progenitor = "=0.14.0"
-progenitor-client = "=0.14.0"
-qrcode = "0.14"
+pkcs8 = { version = "0.11", features = ["pem"] }
+progenitor = "=0.17.0"
+progenitor-client = "=0.17.0"
+qrcode = "0.15"
 raw-window-handle = "0.6"
-regress = "0.11.1"
+regress = "0.12.0"
 reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "query",
@@ -83,18 +83,18 @@ rust-embed = "8"
 rustls = { version = "0.23.39", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 secrecy = "0.10"
 service-manager = "=0.11.0"
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_System_Services",
 ] }
-sea-orm = { version = "=2.0.0-rc.42", default-features = false, features = [
+sea-orm = { version = "=2.0.4", default-features = false, features = [
   "macros",
   "runtime-tokio-rustls",
   "sqlx-postgres",
   "with-chrono",
   "with-json",
 ] }
-sea-orm-migration = { version = "=2.0.0-rc.42", default-features = false, features = [
+sea-orm-migration = { version = "=2.0.4", default-features = false, features = [
   "runtime-tokio-rustls",
   "sqlx-postgres",
   "with-chrono",
@@ -102,10 +102,10 @@ sea-orm-migration = { version = "=2.0.0-rc.42", default-features = false, featur
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
-serde_json_canonicalizer = "0.3.2"
+serde_json_canonicalizer = "0.4.1"
 server_fn = "0.8"
-sha2 = "0.10"
-sqlx = { version = "=0.9.0", default-features = false, features = [
+sha2 = "0.11"
+sqlx = { version = "=0.9.1", default-features = false, features = [
   "chrono",
   "json",
   "postgres",
@@ -117,13 +117,13 @@ time = "0.3"
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
 tokio-util = "0.7"
-toml = "0.8"
+toml = "1.1"
 tower = { version = "0.5", features = ["timeout", "util"] }
 tower-sessions = "=0.15.0"
 # SQLx 0.9 support is merged upstream but not published yet. Keep this exact
 # revision until the next tower-sessions-sqlx-store release is available.
 tower-sessions-sqlx-store = { git = "https://github.com/maxcountryman/tower-sessions-stores", rev = "75cb75792d0a8d9231723b07e7524897201ef73b", features = ["postgres"] }
-tower-http = { version = "0.6", features = [
+tower-http = { version = "0.7", features = [
   "catch-panic",
   "compression-full",
   "cors",
@@ -135,7 +135,7 @@ tower-http = { version = "0.6", features = [
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
-tray-icon = { version = "=0.24.1", default-features = false, features = ["gtk"] }
+tray-icon = { version = "=0.24.2", default-features = false, features = ["gtk"] }
 url = { version = "2", features = ["serde"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
