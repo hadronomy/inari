@@ -21,6 +21,15 @@ def upgrade() -> None:
                AND json_extract(payload_json, '$.event.resource_kind') = 'print_job'
            )
     """)
+    # Earlier Agents wrote `command_id` and `job_id` on every runtime event and
+    # error, even when null. The publication models now forbid both fields, so
+    # a surviving row would fail validation on each flush and block the outbox.
+    op.execute("""
+        UPDATE gateway_outbox
+        SET payload_json = json_remove(payload_json, '$.command_id', '$.job_id')
+        WHERE message_type IN ('agent.runtime.event', 'agent.error')
+          AND json_valid(payload_json)
+    """)
     op.drop_column("gateway_outbox", "recipient_scope")
     op.drop_table("gateway_print_job_cursors")
     op.drop_table("gateway_managed_dispatch_state")

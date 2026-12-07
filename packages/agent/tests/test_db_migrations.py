@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
+from alembic import command
 from typer.testing import CliRunner
 
 from inari.cli import app
 from inari.db.migrations import DatabaseMigrator
+from inari.gateway.protocol import AGENT_PUBLICATION_ADAPTER
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -195,3 +198,68 @@ def _write_config(tmp_path: Path) -> Path:
 def _head_revision(database_path: Path) -> str:
     migrator = DatabaseMigrator(database_path)
     return migrator._head_revision(migrator._build_alembic_config())
+
+
+def test_remove_managed_dispatch_strips_command_fields_from_pending_publications(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "runtime.sqlite3"
+    migrator = DatabaseMigrator(database_path)
+    config = migrator._build_alembic_config()
+    command.upgrade(config, "20261008_0019")
+    event = {
+        "type": "agent.runtime.event",
+        "message_id": "msg_device",
+        "occurred_at": "2026-12-01T00:00:00Z",
+        "event": {
+            "sequence": 1,
+            "event_type": "device.updated",
+            "resource_kind": "device",
+            "resource_id": "dev_1",
+            "occurred_at": "2026-12-01T00:00:00Z",
+            "payload": {},
+        },
+        "command_id": None,
+        "job_id": None,
+    }
+    error = {
+        "type": "agent.error",
+        "message_id": "msg_error",
+        "occurred_at": "2026-12-01T00:00:00Z",
+        "code": "device_unavailable",
+        "detail": "offline",
+        "command_id": "cmd_1",
+        "retriable": True,
+    }
+    with sqlite3.connect(database_path) as connection:
+        for message in (event, error):
+            connection.execute(
+                """
+                INSERT INTO gateway_outbox (
+                    message_id, message_type, state, payload_json,
+                    created_at, updated_at
+                ) VALUES (?, ?, 'pending', ?, ?, ?)
+                """,
+                (
+                    message["message_id"],
+                    message["type"],
+                    json.dumps(message),
+                    "2026-12-01T00:00:00Z",
+                    "2026-12-01T00:00:00Z",
+                ),
+            )
+
+    command.upgrade(config, "20261207_0020")
+
+    with sqlite3.connect(database_path) as connection:
+        payloads = [
+            json.loads(row[0])
+            for row in connection.execute(
+                "SELECT payload_json FROM gateway_outbox ORDER BY message_id"
+            )
+        ]
+    assert len(payloads) == 2
+    for payload in payloads:
+        assert "command_id" not in payload
+        assert "job_id" not in payload
+        AGENT_PUBLICATION_ADAPTER.validate_python(payload)
