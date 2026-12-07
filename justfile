@@ -22,13 +22,13 @@ format:
 # Lint the Python packages with Ruff and every Rust target with Clippy.
 lint:
     mbx clippy --workspace --all-targets --all-features
-    mbx clippy -p inari-web --no-default-features --features ssr
+    mbx clippy -p controller-web --no-default-features --features ssr
     uv run --no-sync --group dev ruff check packages/agent deploy/windows deploy/odoo
     bun run lint
 
 # Validate the hydration crate for the browser target.
 lint-wasm:
-    mbx clippy -p inari-web-frontend --target wasm32-unknown-unknown
+    mbx clippy -p controller-hydrate --target wasm32-unknown-unknown
 
 # Type check the Python packages with ty.
 typecheck:

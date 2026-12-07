@@ -81,7 +81,7 @@ traffic should require it.
 ## Configure the controller
 
 Start from
-[`crates/inari-server/config.example.toml`](../crates/inari-server/config.example.toml).
+[`crates/controller/config.example.toml`](../crates/controller/config.example.toml).
 A production controller needs:
 
 - an explicit public URL and organization identity;

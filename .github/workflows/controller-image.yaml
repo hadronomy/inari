@@ -6,12 +6,12 @@ on:
       - .github/workflows/controller-image.yaml
       - Cargo.toml
       - Cargo.lock
-      - crates/inari-gateway/**
+      - crates/controller-domain/**
       - crates/inari-router/**
-      - crates/inari-migration/**
-      - crates/inari-server/**
-      - crates/inari-web/**
-      - crates/inari-web-frontend/**
+      - crates/controller-migration/**
+      - crates/controller/**
+      - crates/controller-web/**
+      - crates/controller-hydrate/**
       - deploy/controller/**
       - packages/brand/**
       - patches/**

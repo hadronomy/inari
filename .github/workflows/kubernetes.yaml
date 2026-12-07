@@ -62,7 +62,7 @@ jobs:
               | yq --unwrapScalar '.data["inari-server.toml"]' \
               >"${RUNNER_TEMP}/inari-server.toml"
             export INARI_SERVER_CONFIG="${RUNNER_TEMP}/inari-server.toml"
-            mbx run --locked --package inari-server -- config validate
+            mbx run --locked --package controller -- config validate
           done
 
   validate:

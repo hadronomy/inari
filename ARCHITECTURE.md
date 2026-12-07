@@ -99,13 +99,13 @@ values derived from hardware identity wherever possible.
 
 The Rust workspace separates the controller by responsibility:
 
-- `inari-server` assembles configuration, PostgreSQL, Axum, Leptos, OIDC, and
+- `controller` assembles configuration, PostgreSQL, Axum, Leptos, OIDC, and
   the concrete Zenoh adapter;
-- `inari-gateway` owns managed domain types, application services, security,
+- `controller-domain` owns managed domain types, application services, security,
   and persistence mappings;
-- `inari-migration` owns the embedded, forward-only PostgreSQL history;
-- `inari-web` owns shared routes, components, and server functions;
-- `inari-web-frontend` is the minimal browser hydration entry point.
+- `controller-migration` owns the embedded, forward-only PostgreSQL history;
+- `controller-web` owns shared routes, components, and server functions;
+- `controller-hydrate` is the minimal browser hydration entry point.
 
 Axum registers the API router before the Leptos routes. Everything below `/api`
 is JSON or Zenoh-compatible HTTP. Browser fallbacks cannot handle an API path.

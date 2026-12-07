@@ -12,7 +12,7 @@ from inari_print_contracts.fingerprint import (
 def test_report_fingerprint_matches_controller_fixture():
     fixture_path = (
         Path(__file__).parents[3]
-        / "crates/inari-gateway/tests/fixtures/device-work-fingerprint.json"
+        / "crates/controller-domain/tests/fixtures/device-work-fingerprint.json"
     )
     fixture = json.loads(fixture_path.read_text())
     work = fixture["work"]

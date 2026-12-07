@@ -19,7 +19,7 @@ Idempotency Key. A new preflight does not change the identity of an exact Retry.
 The `[openbao]` section configures the shared OpenBao connection and workload
 authentication. The `[managed_gateway.payload_protection]` section selects the
 Transit mount and encryption key. Managed dispatch requires payload protection. The
-[Controller configuration example](../crates/inari-server/config.example.toml)
+[Controller configuration example](../crates/controller/config.example.toml)
 contains both sections.
 
 The Controller initializes the OpenBao client only when both the managed gateway

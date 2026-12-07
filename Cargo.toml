@@ -5,11 +5,13 @@ resolver = "3"
 [[workspace.metadata.leptos]]
 name                 = "inari-web"
 output-name          = "inari-web"
-bin-package          = "inari-server"
-lib-package          = "inari-web-frontend"
+bin-package          = "controller"
+# cargo-leptos names the server executable after its package unless told otherwise.
+bin-exe-name         = "inari-server"
+lib-package          = "controller-hydrate"
 site-root            = "target/site"
 site-pkg-dir         = "pkg"
-style-file           = "crates/inari-web/style/main.css"
+style-file           = "crates/controller-web/style/main.css"
 assets-dir           = "packages/brand/inari_brand/assets"
 site-addr            = "127.0.0.1:3000"
 reload-port          = 3001

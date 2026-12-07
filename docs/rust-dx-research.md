@@ -460,10 +460,10 @@ The common pattern: deterministic commands, written rules, and checks that fail.
 3. One integration binary per crate with `autotests = false` and a forgotten-file guard.
    Files: `crates/*/Cargo.toml`, `crates/*/tests/`.
 4. Replace `chrono` and `humantime-serde` with `jiff`. Files: `Cargo.toml`,
-   `crates/inari-server`, `crates/inari-gateway`.
+   `crates/controller`, `crates/controller-domain`.
 5. Add one `init` with a reloadable `EnvFilter`, quiet-crate defaults, and a
    `tracing-appender` file layer with `max_log_files`; copy firezone's level rules.
-   Files: new `crates/inari-logging`, `clippy.toml`, `AGENTS.md`.
+   Files: new `crates/logging`, `clippy.toml`, `AGENTS.md`.
 6. Move schema and CLI-reference generation into `xtask` with `Mode::{Write, Check}` and a
    check-mode test. Files: `xtask/`, `.cargo/config.toml`, `justfile`.
 7. Build release binaries with `cargo auditable`; keep Syft. File:

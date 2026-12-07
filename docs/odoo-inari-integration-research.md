@@ -375,7 +375,7 @@ credential rotation contract, or remote authorization model. Those are
   their request models contain content, target, options, and free-form metadata.
   They have no dedicated idempotency key or idempotency header handling. The
   controller API has a separate required `Idempotency-Key` extractor for job
-  creation. This difference is an observed contract gap. [Local print schemas](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/packages/agent/inari/local_api/schemas/jobs.py#L183-L201), [local job routes](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/packages/agent/inari/local_api/routes.py#L438-L463), [controller idempotency](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/inari-server/src/http/routes/api/inari.rs#L154-L168), [controller key extractor](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/inari-server/src/http/routes/api/extract.rs#L60-L94)
+  creation. This difference is an observed contract gap. [Local print schemas](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/packages/agent/inari/local_api/schemas/jobs.py#L183-L201), [local job routes](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/packages/agent/inari/local_api/routes.py#L438-L463), [controller idempotency](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/controller/src/http/routes/api/inari.rs#L154-L168), [controller key extractor](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/controller/src/http/routes/api/extract.rs#L60-L94)
 - The architecture places Odoo or another POS on local HTTP to the Agent. The
   local path enters a durable job and remains available when the Controller is
   offline. A browser POS therefore needs a local Agent path for offline work.
@@ -390,7 +390,7 @@ credential rotation contract, or remote authorization model. Those are
   routes. The enrollment route accepts an optional bearer token, but the public
   API has no workload or Odoo service-principal extractor. A server-side Odoo
   connector therefore has no documented workload-auth path in the current
-  Controller source. [Controller routes](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/inari-server/src/http/routes/api/inari.rs#L24-L36), [job authorization](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/inari-server/src/http/routes/api/inari.rs#L154-L185), [session principal](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/inari-server/src/identity/principal.rs#L17-L72)
+  Controller source. [Controller routes](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/controller/src/http/routes/api/inari.rs#L24-L36), [job authorization](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/controller/src/http/routes/api/inari.rs#L154-L185), [session principal](https://github.com/hadronomy/inari/blob/7986bede134726acff97d470f8b71ce7eaba1d38/crates/controller/src/identity/principal.rs#L17-L72)
 - Inari's public device enum includes printers, scanners, scales, and displays,
   but the current Python driver provider builds printer drivers only and the
   discovery coordinator yields printers only. The enum is broader than the

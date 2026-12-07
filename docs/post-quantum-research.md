@@ -515,4 +515,4 @@ is that case: an operator installs it by hand on each Agent Host
 [ff-pref]: https://github.com/mozilla-firefox/firefox/blob/bc2fd94327402b85e44e1b47866d88fd420b0b05/modules/libpref/init/StaticPrefList.yaml#L6314-L6318
 [wk-algos]: https://github.com/WebKit/WebKit/tree/bab43206936282791faf05a0687d29b6c27d1965/Source/WebCore/crypto/algorithms
 [inari-cargo]: ../Cargo.toml
-[inari-dispatch]: ../crates/inari-server/src/managed_gateway/dispatch.rs
+[inari-dispatch]: ../crates/controller/src/managed_gateway/dispatch.rs

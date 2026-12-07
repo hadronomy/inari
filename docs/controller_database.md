@@ -2,7 +2,7 @@
 
 The controller stores fleet state, enrollment records, audit history, and OIDC
 sessions in externally managed PostgreSQL. SeaORM is the application query
-layer, and `crates/inari-migration` is the only owner of schema history.
+layer, and `crates/controller-migration` is the only owner of schema history.
 
 ## How migrations run
 
@@ -40,7 +40,7 @@ Generate the scaffold with the exact SeaORM CLI version used by the workspace:
 ```sh
 cargo install sea-orm-cli --version 2.0.0-rc.42 --locked
 sea-orm-cli migrate generate <concise_name> \
-  --migration-dir crates/inari-migration \
+  --migration-dir crates/controller-migration \
   --universal-time
 ```
 

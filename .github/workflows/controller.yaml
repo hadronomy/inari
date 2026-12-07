@@ -6,22 +6,22 @@ on:
       - .github/workflows/controller.yaml
       - Cargo.toml
       - Cargo.lock
-      - crates/inari-gateway/**
+      - crates/controller-domain/**
       - crates/inari-router/**
-      - crates/inari-migration/**
-      - crates/inari-server/**
-      - crates/inari-web/**
+      - crates/controller-migration/**
+      - crates/controller/**
+      - crates/controller-web/**
   push:
     branches: [main]
     paths:
       - .github/workflows/controller.yaml
       - Cargo.toml
       - Cargo.lock
-      - crates/inari-gateway/**
+      - crates/controller-domain/**
       - crates/inari-router/**
-      - crates/inari-migration/**
-      - crates/inari-server/**
-      - crates/inari-web/**
+      - crates/controller-migration/**
+      - crates/controller/**
+      - crates/controller-web/**
   workflow_dispatch:
 
 permissions:
@@ -56,13 +56,13 @@ jobs:
       - name: Lint Controller
         run: >-
           mbx clippy --locked
-          --package inari-gateway --package inari-migration --package inari-server
+          --package controller-domain --package controller-migration --package controller
           --all-targets
 
       - name: Test Controller
         run: >-
           mbx test --locked
-          --package inari-gateway --package inari-migration --package inari-server
+          --package controller-domain --package controller-migration --package controller
 
       - name: Prepare isolated PostgreSQL databases
         run: |
@@ -80,28 +80,28 @@ jobs:
 
       - name: Test enrollment migrations and key history
         run: >-
-          mbx test --locked --package inari-server --lib
+          mbx test --locked --package controller --lib
           -- --ignored --exact managed_gateway::enrollment_tests::enrollment_migrations_retire_claims_and_retain_key_history
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_enrollment_history_test
 
       - name: Test atomic invitation enrollment
         run: >-
-          mbx test --locked --package inari-server --lib
+          mbx test --locked --package controller --lib
           -- --ignored --exact managed_gateway::enrollment_tests::enrollment_consumes_invitations_atomically
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_enrollment_contract_test
 
       - name: Test enrollment over HTTP
         run: >-
-          mbx test --locked --package inari-server --test onboarding_http
+          mbx test --locked --package controller --test onboarding_http
           -- --ignored --exact enrollment_consumes_the_invitation_once
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_enrollment_http_test
 
       - name: Test signed Agent State and retirement
         run: >-
-          mbx test --locked --package inari-server
+          mbx test --locked --package controller
           signed_state_recovers_acceptance_and_preserves_terminal_evidence
           -- --ignored
         env:
@@ -109,21 +109,21 @@ jobs:
 
       - name: Test Router policy generations and credential retirement
         run: >-
-          mbx test --locked --package inari-server --lib
+          mbx test --locked --package controller --lib
           -- --ignored --exact managed_gateway::router_policy_tests::router_policy_generations_and_acknowledgments_are_transactional
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_router_policy_test
 
       - name: Test Managed Payload admission and replay
         run: >-
-          mbx test --locked --package inari-server --lib
+          mbx test --locked --package controller --lib
           -- --ignored --exact managed_gateway::managed_work::persistence_tests::managed_payload_admission_replay_and_deletion
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_payload_test
 
       - name: Test Device inventory Projection and enrollment boundaries
         run: >-
-          mbx test --locked --package inari-server --lib
+          mbx test --locked --package controller --lib
           -- --ignored --exact managed_gateway::inventory_tests::device_inventory_is_scoped_ordered_and_atomic
         env:
           INARI_TEST_DATABASE_URL: postgres://inari_test:inari_test@127.0.0.1:5432/inari_inventory_test

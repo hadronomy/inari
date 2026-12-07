@@ -64,6 +64,14 @@ forwarding, simplify it. If deletion scatters authentication, recovery, or
 ordering into callers, the module earns its place. Create a crate only for a
 real dependency, ownership, or distribution boundary.
 
+Name a crate for its role, without an `inari-` prefix: `contract`, `engine`,
+`sdk`, `controller-domain`. Use a shared area word when several crates serve one
+area, as rust-analyzer does with `hir-*` and `ide-*`. Keep the folder name equal
+to the crate name. No crate is published, so the prefix only repeats the
+repository name. A crate that is published gets a unique name in the publish
+step, as rust-analyzer does with `ra_ap_`. Executables keep product names through
+`[[bin]]`, because they share `PATH` with every other program.
+
 ## Express constraints through Rust types
 
 - Use distinct types for Device identity, Client identity, Client Grant, and Idempotency Key.
@@ -220,6 +228,8 @@ with its precise blocker. Do not defer a known defect to the next stage.
 These sources guide specific decisions. Recheck moving upstream code before use.
 Inari's requirements determine which patterns fit.
 
+- [Large Rust Workspaces](https://matklad.github.io/2021/08/22/large-rust-workspaces.html): flat `crates/` layout, folder name equal to crate name, deliberate publishing.
+- [rust-analyzer publish workflow](https://github.com/rust-lang/rust-analyzer/blob/ab4c80c6aa/.github/workflows/autopublish.yaml): unprefixed crates renamed to `ra_ap_` only when published.
 - [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html): naming, conversions, type safety, errors, documentation, and caller control.
 - [rust-analyzer architecture](https://rust-analyzer.github.io/book/contributing/architecture.html): explicit API boundaries, domain representations, protocol mappings, and boundary tests.
 - [Ruff contributor rules](https://github.com/astral-sh/ruff/blob/main/AGENTS.md): narrow visibility, typed constraints, reasoned lint exceptions, and reviewed generated snapshots.
