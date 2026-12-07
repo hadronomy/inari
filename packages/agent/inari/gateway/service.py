@@ -3,12 +3,11 @@ from __future__ import annotations
 from hashlib import sha256
 from typing import TYPE_CHECKING, Iterable, Mapping, Protocol
 
-from ..printing.commands import DeviceCommandKind
 from ..core.version import API_VERSION, SERVICE_NAME
 from ..security.models import GatewayMode
 from .edge.caddy import CaddyControllerProfile
 from .sharing import DeviceSharingPolicy
-from .models import SUPPORTED_CONTROLLER_ACTIONS, resolve_mutual_tls_policy
+from .models import resolve_mutual_tls_policy
 from .protocol import (
     GatewayCapabilityDescriptor,
     GatewayDeviceInventory,
@@ -183,14 +182,9 @@ class GatewaySnapshotBuilder:
                 ),
             ),
             capabilities=GatewayCapabilityDescriptor(
-                supported_device_commands=tuple(
-                    kind.value for kind in DeviceCommandKind
-                ),
-                supported_controller_actions=SUPPORTED_CONTROLLER_ACTIONS,
                 features=(
                     "zenoh_data_plane",
                     "status_publication",
-                    "command_history_recovery",
                     "liveliness_presence",
                     "runtime_event_forwarding",
                     "certificate_rotation",

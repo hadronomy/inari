@@ -14,7 +14,6 @@ from .data_plane.base import GatewayDataPlaneTransport
 from .enrollment import GatewayEnrollmentService
 from .models import (
     GatewayEnrollmentRecord,
-    GatewayInboundCommandState,
     ManagedCertificateState,
     MutualTlsPolicy,
     UpstreamConnectionState,
@@ -25,15 +24,10 @@ from .protocol import (
     AGENT_PUBLICATION_ADAPTER,
     AgentRuntimeEventMessage,
     AgentStatusSnapshotMessage,
-    ControllerCancelJobMessage,
-    ControllerExecuteDeviceCommandMessage,
-    ControllerDispatchDeviceWorkMessage,
     GatewaySnapshotPayload,
 )
 from .repositories import GatewayRepository
 from .sharing import DeviceSharingPolicy
-from .state_events import GatewayStateEventProjector
-from .bridges.runtime import GatewayCommandDispatcher
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +42,6 @@ class GatewayConnector:
         snapshot_provider: Callable[[], GatewaySnapshotPayload],
         gateway_repository: GatewayRepository,
         sharing_policy: DeviceSharingPolicy,
-        command_dispatcher: GatewayCommandDispatcher,
-        state_event_projector: GatewayStateEventProjector,
         data_plane_transport: GatewayDataPlaneTransport | None = None,
     ) -> None:
         self.settings = settings
@@ -58,8 +50,6 @@ class GatewayConnector:
         self.snapshot_provider = snapshot_provider
         self.gateway_repository = gateway_repository
         self.sharing_policy = sharing_policy
-        self.command_dispatcher = command_dispatcher
-        self.state_event_projector = state_event_projector
         self.data_plane_transport = data_plane_transport
         mutual_tls_policy = resolve_mutual_tls_policy(
             settings.upstream_mutual_tls_mode,
@@ -80,7 +70,6 @@ class GatewayConnector:
             certificate_mode=settings.upstream_certificate_mode,
             edge_provider=settings.upstream_edge_provider,
             mutual_tls_mode=mutual_tls_policy.effective_mode,
-            last_applied_controller_sequence=gateway_repository.last_applied_controller_sequence(),
         )
         self._lock = asyncio.Lock()
 
@@ -137,7 +126,6 @@ class GatewayConnector:
             **self._admitted_certificate_status(enrollment),
             successful_status_publication_count=self._status.successful_status_publication_count
             + 1,
-            last_applied_controller_sequence=self.gateway_repository.last_applied_controller_sequence(),
             data_plane_kind=enrollment.data_plane.kind,
             data_plane_namespace=enrollment.data_plane.namespace,
             data_plane_session_mode=enrollment.data_plane.session_mode,
@@ -160,7 +148,6 @@ class GatewayConnector:
             controller_name=enrollment.controller_name,
             controller_instance_id=enrollment.controller_instance_id,
             **self._admitted_certificate_status(enrollment),
-            last_applied_controller_sequence=self.gateway_repository.last_applied_controller_sequence(),
             data_plane_kind=enrollment.data_plane.kind,
             data_plane_namespace=enrollment.data_plane.namespace,
             data_plane_session_mode=enrollment.data_plane.session_mode,
@@ -168,11 +155,7 @@ class GatewayConnector:
         try:
             await self._transport().run_forever(
                 enrollment=enrollment,
-                last_applied_controller_sequence=self.gateway_repository.last_applied_controller_sequence(),
                 on_connected=lambda: self._handle_transport_connected(enrollment),
-                on_command=lambda message: self._handle_command(
-                    message, session_enrollment=enrollment
-                ),
             )
         except Exception as exc:
             await self._update_status(
@@ -193,19 +176,8 @@ class GatewayConnector:
         enrollment = await self.enrollment_service.ensure_enrolled()
         if enrollment is None:
             return
-        if enrollment.managed_dispatch is not None:
-            self.state_event_projector.project(
-                scope=enrollment.managed_dispatch.scope,
-                dispatch_epoch=enrollment.managed_dispatch.epoch,
-                limit=min(self.settings.gateway_outbox_batch_size, 1024),
-            )
         pending = self.gateway_repository.list_pending_outbox(
             limit=self.settings.gateway_outbox_batch_size,
-            recipient_scope=(
-                None
-                if enrollment.managed_dispatch is None
-                else enrollment.managed_dispatch.scope
-            ),
         )
         if not pending:
             return
@@ -238,18 +210,11 @@ class GatewayConnector:
         await self._update_status(last_data_plane_activity_at=utc_now())
 
     def _event_is_shared(self, message: AgentRuntimeEventMessage) -> bool:
+        # Sharing can change between enqueue and flush, so the outbox checks again.
         event = message.event
         if event.resource_kind == "device":
             return self.sharing_policy.is_shared(event.resource_id)
         if event.resource_kind == "job":
-            inbound = self.gateway_repository.get_inbound_command_for_job(
-                event.resource_id
-            )
-            if (
-                inbound is not None
-                and inbound.state is GatewayInboundCommandState.ACCEPTED
-            ):
-                return True
             return self.sharing_policy.is_shared(
                 str(event.payload.get("device_id", ""))
             )
@@ -263,40 +228,6 @@ class GatewayConnector:
         if certificate_lifecycle is None:
             certificate_lifecycle = self.certificate_lifecycle_manager.current_status()
         return replace(self._status, certificate_lifecycle=certificate_lifecycle)
-
-    async def _handle_command(
-        self, message, *, session_enrollment: GatewayEnrollmentRecord
-    ) -> None:
-        # An open session can outlive its admission, so each command is
-        # admitted again. Only the cached enrollment is read: a superseded
-        # enrollment closes the session instead of enrolling mid-session.
-        enrollment = self.enrollment_service.load_enrollment()
-        if enrollment is None or enrollment != session_enrollment:
-            await self._close_transport(
-                None,
-                detail="The managed enrollment is no longer current.",
-            )
-            return
-        if not await self._admit_transport(enrollment, trigger="command"):
-            return
-        if isinstance(message, ControllerExecuteDeviceCommandMessage):
-            await self.command_dispatcher.handle_execute_device_command(
-                message, enrollment=enrollment
-            )
-        elif isinstance(message, ControllerCancelJobMessage):
-            await self.command_dispatcher.handle_cancel_job(
-                message, enrollment=enrollment
-            )
-        elif isinstance(message, ControllerDispatchDeviceWorkMessage):
-            await self.command_dispatcher.handle_dispatch_device_work(
-                message, enrollment=enrollment
-            )
-        await self._update_status(
-            last_command_at=utc_now(),
-            last_command_id=message.command_id,
-            last_applied_controller_sequence=self.gateway_repository.last_applied_controller_sequence(),
-            last_data_plane_activity_at=utc_now(),
-        )
 
     async def _handle_transport_connected(
         self, enrollment: GatewayEnrollmentRecord
@@ -324,7 +255,7 @@ class GatewayConnector:
         """Return whether the managed data plane may run for this enrollment.
 
         Cached certificate files can remain after validation fails. The lifecycle
-        result governs admission, including commands from an existing session.
+        result governs admission.
         """
         certificate = await self.certificate_lifecycle_manager.ensure_current(
             enrollment=enrollment,

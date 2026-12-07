@@ -4,11 +4,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from ..models import GatewayEnrollmentRecord
-from ..protocol import (
-    AgentPublicationMessage,
-    AgentStatusSnapshotMessage,
-    ControllerCommandMessage,
-)
+from ..protocol import AgentPublicationMessage, AgentStatusSnapshotMessage
 
 
 class GatewayDataPlaneTransport(Protocol):
@@ -16,9 +12,7 @@ class GatewayDataPlaneTransport(Protocol):
         self,
         *,
         enrollment: GatewayEnrollmentRecord,
-        last_applied_controller_sequence: int | None,
         on_connected: Callable[[], Awaitable[None]],
-        on_command: Callable[[ControllerCommandMessage], Awaitable[None]],
     ) -> None: ...
 
     async def publish_status(

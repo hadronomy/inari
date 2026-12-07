@@ -1,3 +1,3 @@
-from .runtime import GatewayCommandDispatcher, GatewayRuntimeEventForwarder
+from .runtime import GatewayRuntimeEventForwarder
 
-__all__ = ["GatewayCommandDispatcher", "GatewayRuntimeEventForwarder"]
+__all__ = ["GatewayRuntimeEventForwarder"]

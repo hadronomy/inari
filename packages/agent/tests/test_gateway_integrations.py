@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import socket
 import ssl
 from collections.abc import Callable
 from dataclasses import replace
@@ -12,7 +11,6 @@ from typing import Any, cast
 
 import httpx
 import pytest
-import zenoh
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
@@ -58,62 +56,6 @@ from inari.security.models import GatewayMode
 from inari.security.policies import SecurityPolicyService
 from inari.security.secrets import MemorySecretStore
 from inari.security.tls import TlsContextFactory
-
-
-@pytest.mark.anyio
-async def test_live_zenoh_sample_reaches_command_queue(tmp_path: Path) -> None:
-    transport = ZenohGatewayTransport(
-        settings=AgentSettings(),
-        certificate_service=CertificateLifecycleService(
-            certificate_path=tmp_path / "client.pem",
-            private_key_path=tmp_path / "key.pem",
-        ),
-    )
-    transport._loop = asyncio.get_running_loop()
-    closed = asyncio.Event()
-    with socket.socket() as address:
-        address.bind(("127.0.0.1", 0))
-        endpoint = f"tcp/127.0.0.1:{address.getsockname()[1]}"
-    listener_config = zenoh.Config()
-    listener_config.insert_json5("mode", '"peer"')
-    listener_config.insert_json5("scouting/multicast/enabled", "false")
-    listener_config.insert_json5("listen/endpoints", json.dumps([endpoint]))
-    sender_config = zenoh.Config()
-    sender_config.insert_json5("mode", '"client"')
-    sender_config.insert_json5("scouting/multicast/enabled", "false")
-    sender_config.insert_json5("connect/endpoints", json.dumps([endpoint]))
-    key = "inari/test/live-command"
-    with zenoh.open(listener_config) as listener:
-        subscriber = listener.declare_subscriber(
-            key,
-            lambda sample: transport._handle_live_command_sample(sample, closed=closed),
-        )
-        try:
-            with zenoh.open(sender_config) as sender:
-                await asyncio.sleep(0.2)
-                sender.put(
-                    key,
-                    json.dumps(
-                        {
-                            "type": "controller.command.execute_device_command",
-                            "message_id": "message-1",
-                            "command_id": "command-1",
-                            "sequence": 1,
-                            "payload": {
-                                "target": {"device_id": "device-1"},
-                                "command": {"kind": "print_test_page"},
-                            },
-                        }
-                    ),
-                )
-                command = await asyncio.wait_for(
-                    transport._command_queue.get(), timeout=2
-                )
-        finally:
-            subscriber.undeclare()
-    assert command.command_id == "command-1"
-    assert command.sequence == 1
-    assert transport._command_queue.empty()
 
 
 @pytest.mark.anyio
@@ -206,7 +148,7 @@ def test_controller_https_excludes_managed_credentials_and_uses_explicit_ca(
 
 
 @pytest.mark.anyio
-async def test_closing_zenoh_session_wakes_listener_and_discards_old_commands(
+async def test_closing_zenoh_session_ends_its_run(
     tmp_path: Path,
 ) -> None:
     transport = ZenohGatewayTransport(
@@ -218,13 +160,10 @@ async def test_closing_zenoh_session_wakes_listener_and_discards_old_commands(
     )
     closed = asyncio.Event()
     transport._session_closed = closed
-    listener = asyncio.create_task(transport._next_command(closed))
+    run = asyncio.create_task(closed.wait())
     await asyncio.sleep(0)
     await transport.close()
-    assert await asyncio.wait_for(listener, timeout=2) is None
-    transport._command_queue.put_nowait(object())
-    await transport.close()
-    assert transport._command_queue.empty()
+    await asyncio.wait_for(run, timeout=2)
 
 
 def test_zenoh_uses_managed_root_and_reopens_after_certificate_renewal(
@@ -344,7 +283,6 @@ async def test_enrollment_can_be_authorized_by_provider_without_controller_token
     )
     http_client = FakeAsyncHttpClient(
         response_payload=_enrollment_response_payload(
-            controller_actions=("jobs:cancel",),
             certificate={
                 "mode": "step_ca",
                 "enrollment": {
@@ -385,10 +323,14 @@ async def test_enrollment_can_be_authorized_by_provider_without_controller_token
     assert record.data_plane.kind is UpstreamDataPlaneKind.ZENOH
     assert record.data_plane.namespace == "iot/v1/agents/agt_test"
     assert http_client.last_post_headers["Authorization"] == "Bearer zitadel-token"
-    state_jwk = http_client.last_post_json["state_signing_jwk"]
-    assert state_jwk == service.state_signing_keys.public_jwk()
-    assert state_jwk["x"] != identity_service.get_or_create_identity().public_jwk["x"]
-    assert "d" not in state_jwk
+    assert set(http_client.last_post_json) == {
+        "protocol",
+        "agent_id",
+        "key_id",
+        "public_jwk",
+        "csr_pem",
+        "snapshot",
+    }
     assert service.load_enrollment() == record
 
 
@@ -405,7 +347,6 @@ async def test_enrollment_uses_bearer_enrollment_token_and_persists_step_ca_boot
     secret_store = MemorySecretStore()
     http_client = FakeAsyncHttpClient(
         response_payload=_enrollment_response_payload(
-            controller_actions=("jobs:cancel",),
             certificate={
                 "mode": "step_ca",
                 "enrollment": {
@@ -444,10 +385,6 @@ async def test_enrollment_uses_bearer_enrollment_token_and_persists_step_ca_boot
     assert record is not None
     assert http_client.last_post_headers["Authorization"] == "Bearer bootstrap-token"
     assert "enrollment_code" not in http_client.last_post_json
-    assert http_client.last_post_json["dispatch_key"]["kem"] == (
-        "dhkem_x25519_hkdf_sha256"
-    )
-    assert http_client.last_post_json["dispatch_key"]["key_id"].startswith("dispatch_")
     assert record.certificate_enrollment is not None
     assert record.certificate_enrollment.bootstrap_auth is not None
     assert (
@@ -463,7 +400,6 @@ async def test_enrollment_uses_bearer_enrollment_token_and_persists_step_ca_boot
         (tmp_path / "upstream-enrollment.json").read_text(encoding="utf-8")
     )
     assert "certificate_enrollment" in metadata
-    assert metadata["dispatch_key_id"].startswith("dispatch_")
     assert "token" not in metadata["certificate_enrollment"]["bootstrap_auth"]
 
     reloaded = service.load_enrollment()
@@ -509,66 +445,6 @@ async def test_enrollment_rejects_unsupported_selected_protocol_version(
 
 
 @pytest.mark.anyio
-async def test_enrollment_persists_exact_managed_dispatch_trust(tmp_path: Path) -> None:
-    identity_service = AgentIdentityService(identity_path=tmp_path / "identity.pem")
-    agent_id = identity_service.get_or_create_identity().agent_id
-    certificate_service = CertificateLifecycleService(
-        certificate_path=tmp_path / "upstream-client-cert.pem",
-        private_key_path=tmp_path / "identity.pem",
-        ca_path=tmp_path / "upstream-ca.pem",
-    )
-    payload = _enrollment_response_payload(
-        controller_actions=("managed_work:dispatch",),
-        certificate=None,
-        managed_dispatch={
-            "scope": {
-                "organization_id": "org_test",
-                "site_id": "site_test",
-                "agent_id": agent_id,
-            },
-            "issuer": "controller-1",
-            "epoch": 7,
-            "verification_jwk": {
-                "kty": "OKP",
-                "crv": "Ed25519",
-                "x": "a" * 43,
-                "kid": "dispatch-key-1",
-                "alg": "EdDSA",
-                "use": "sig",
-            },
-        },
-    )
-    service = GatewayEnrollmentService(
-        settings=AgentSettings(
-            gateway_mode=GatewayMode.MANAGED,
-            upstream_base_url="https://controller.example.com",
-            upstream_certificate_mode=UpstreamCertificateMode.NONE,
-            upstream_enrollment_token="bootstrap-token",
-        ),
-        identity_service=identity_service,
-        secret_store=MemorySecretStore(),
-        tls_context_factory=TlsContextFactory(AgentSettings()),
-        certificate_service=certificate_service,
-        auth_provider=cast(UpstreamAuthProvider, StaticAuthProvider({})),
-        metadata_path=tmp_path / "upstream-enrollment.json",
-        snapshot_provider=_gateway_snapshot_payload,
-        http_client_factory=_http_client_factory(FakeAsyncHttpClient(payload)),
-    )
-
-    record = await service.ensure_enrolled()
-
-    assert record is not None
-    assert record.managed_dispatch is not None
-    assert record.managed_dispatch.scope.organization_id == "org_test"
-    assert record.managed_dispatch.scope.agent_id == agent_id
-    assert record.managed_dispatch.epoch == 7
-    assert record.managed_dispatch.verification_jwk.kid == "dispatch-key-1"
-    reloaded = service.load_enrollment()
-    assert reloaded is not None
-    assert reloaded.managed_dispatch == record.managed_dispatch
-
-
-@pytest.mark.anyio
 async def test_step_ca_bootstrap_defaults_to_requiring_mtls_after_issuance(
     tmp_path: Path,
 ) -> None:
@@ -595,7 +471,6 @@ async def test_step_ca_bootstrap_defaults_to_requiring_mtls_after_issuance(
         http_client_factory=_http_client_factory(
             FakeAsyncHttpClient(
                 response_payload=_enrollment_response_payload(
-                    controller_actions=("jobs:cancel",),
                     certificate={
                         "mode": "step_ca",
                         "enrollment": {
@@ -646,7 +521,6 @@ async def test_managed_certificate_lifecycle_bootstraps_issues_and_clears_ott(
     secret_store = MemorySecretStore()
     http_client = FakeAsyncHttpClient(
         response_payload=_enrollment_response_payload(
-            controller_actions=("jobs:cancel",),
             certificate={
                 "mode": "step_ca",
                 "enrollment": {
@@ -1263,8 +1137,6 @@ def _gateway_snapshot_payload() -> GatewaySnapshotPayload:
                 },
             },
             "capabilities": {
-                "supported_device_commands": ["cut_paper"],
-                "supported_controller_actions": ["jobs:cancel", "events:read"],
                 "features": ["status_publication", "zenoh_data_plane"],
                 "transport": "https+zenoh",
                 "client_certificate_present": False,
@@ -1280,9 +1152,7 @@ def _http_client_factory(client: object) -> Callable[..., httpx.AsyncClient]:
 
 def _enrollment_response_payload(
     *,
-    controller_actions: tuple[str, ...] = (),
     certificate: dict[str, object] | None = None,
-    managed_dispatch: dict[str, object] | None = None,
 ) -> dict[str, object]:
     return {
         "selected_protocol_version": GATEWAY_PROTOCOL_VERSION,
@@ -1290,7 +1160,6 @@ def _enrollment_response_payload(
             "name": "Controller",
             "instance_id": "controller-1",
         },
-        "permissions": {"controller_actions": list(controller_actions)},
         "data_plane": {
             "kind": "zenoh",
             "session_mode": "client",
@@ -1301,6 +1170,5 @@ def _enrollment_response_payload(
             "tls": {"close_link_on_expiration": True},
         },
         "certificate": certificate,
-        "managed_dispatch": managed_dispatch,
         "enrolled_at": "2026-04-13T00:00:00Z",
     }
