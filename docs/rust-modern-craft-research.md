@@ -715,9 +715,13 @@ A Windows service has no console. Mullvad's daemon is the closest analog:
   rotated file ([logging.rs L65-L73](https://github.com/mullvad/mullvadvpn-app/blob/7290ea8735ae30ee0320255d147d9856037b4720/mullvad-daemon/src/logging.rs#L65-L73)).
 - It writes through `non_blocking`.
 
-For Inari: write to `%ProgramData%\Inari\logs\agent.log`, set the directory
-ACL to SYSTEM and Administrators (the log can name Devices and Clients), rotate
-at start and by size, and keep a small fixed count (`max_log_files`, DX §7).
+For Inari: write to `%ProgramData%\Inari\logs\agent.log`. The log can name
+Devices and Clients, so the directory ACL gives full control to SYSTEM and
+Administrators, modify rights to the Agent service SID
+(`NT SERVICE\InariAgent`, which writes and rotates the files as LocalService
+per [ADR-0044](adr/0044-register-local-administrator-keys-through-the-os.md)),
+and no access to interactive users. Rotate at start and by size, and keep a
+small fixed count (`max_log_files`, DX §7).
 Write a startup failure that happens before the logger exists to the Windows
 Event Log through the service control manager's exit code. No analog writes
 `tracing` output to the Event Log; evidence for that is thin.
