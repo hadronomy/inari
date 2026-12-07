@@ -6,6 +6,9 @@ from ..services import pos_binding_projection
 class PosConfig(models.Model):
     _inherit = "pos.config"
 
+    inari_site_id = fields.Many2one(
+        "inari.site", check_company=True, ondelete="restrict"
+    )
     inari_receipt_binding = fields.Json(
         compute="_compute_inari_receipt_binding",
         compute_sudo=True,

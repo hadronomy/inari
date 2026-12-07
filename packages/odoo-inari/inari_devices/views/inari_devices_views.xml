@@ -23,8 +23,6 @@
     <record id="view_inari_alert_tree" model="ir.ui.view"><field name="name">inari.alert.tree</field><field name="model">inari.alert</field><field name="arch" type="xml"><list><field name="severity"/><field name="code"/><field name="message"/><field name="state"/><button name="action_acknowledge" type="object" string="Acknowledge"/></list></field></record>
     <record id="action_inari_alerts" model="ir.actions.act_window"><field name="name">Alerts</field><field name="res_model">inari.alert</field><field name="view_mode">list,form</field><field name="view_id" ref="view_inari_alert_tree"/></record>
 
-    <record id="view_inari_work_tree" model="ir.ui.view"><field name="name">inari.managed.work.tree</field><field name="model">inari.managed.work</field><field name="arch" type="xml"><list><field name="managed_work_id"/><field name="operation"/><field name="state"/><field name="expires_at"/><field name="payload_fingerprint"/></list></field></record>
-    <record id="action_inari_managed_work" model="ir.actions.act_window"><field name="name">Managed Work</field><field name="res_model">inari.managed.work</field><field name="view_mode">list,form</field><field name="view_id" ref="view_inari_work_tree"/></record>
 
     <record id="action_inari_decommission" model="ir.actions.act_window"><field name="name">Decommission</field><field name="res_model">inari.decommission.run</field><field name="view_mode">list,form</field></record>
     <record id="action_inari_setup" model="ir.actions.act_window"><field name="name">Settings</field><field name="res_model">inari.setup.state</field><field name="view_mode">list,form</field></record>
@@ -47,7 +45,6 @@
     <menuitem id="menu_inari_agents" name="Agents" parent="menu_inari_root" action="action_inari_agents" sequence="30"/>
     <menuitem id="menu_inari_audit" name="Print Audit" parent="menu_inari_root" action="action_inari_audit" sequence="40"/>
     <menuitem id="menu_inari_alerts" name="Alerts" parent="menu_inari_root" action="action_inari_alerts" sequence="50"/>
-    <menuitem id="menu_inari_work" name="Managed Work" parent="menu_inari_root" action="action_inari_managed_work" sequence="60" groups="inari_devices.group_inari_manager"/>
     <menuitem id="menu_inari_configuration" name="Configuration" parent="menu_inari_root" sequence="90" groups="inari_devices.group_inari_admin"/>
     <menuitem id="menu_inari_setup" name="Settings" parent="menu_inari_configuration" action="action_inari_setup" sequence="10"/>
     <menuitem id="menu_inari_decommission" name="Decommission" parent="menu_inari_configuration" action="action_inari_decommission" sequence="20"/>
