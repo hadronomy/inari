@@ -10,6 +10,11 @@ the Agent `EndpointId` from the Device Binding through that relay. iroh QUIC
 authenticates the Agent end to end, so the path needs no certificate, no local
 certificate authority, and no internet access.
 
+The Device Binding names the relay by an IP literal in a local range or by a
+`.local` name. Chromium lets an HTTPS page open `ws://` only when the URL itself
+shows a local address, and it decides before DNS resolution. A DNS name such as
+`inari-host.example.com` is blocked as mixed content.
+
 The Agent runs a second, relay-only endpoint for browsers. The main endpoint
 keeps managed relays, direct paths, and address lookup for native Clients.
 Both endpoints call the same Authority.
@@ -39,8 +44,10 @@ Reconciliation stay.
 | Workstation Agent on loopback | Supported | Supported | Blocked |
 | Shared Agent Host on the LAN | Supported | Blocked | Blocked |
 
-Chrome and Edge need the Local Network Access permission or its enterprise
-policy. A force-installed browser extension with `inari` as its native
+Chrome and Edge ask for the Local Network Access permission, or read its
+enterprise policy, only when the POS page loads from a more public address than
+the Agent. A POS page served from a private address reaches a LAN or NetBird
+Agent with no prompt. A force-installed browser extension with `inari` as its native
 messaging host covers the blocked cells. Inari adds it only when a customer
 needs one of them.
 

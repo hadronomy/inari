@@ -10,6 +10,7 @@ The [decision record](#decision-record) lists the choices made on 2026-12-06.
 | Document | Use |
 | --- | --- |
 | [Target glossary](CONTEXT.md) | Generic terms and their boundaries |
+| [Implementation baseline](baseline.md) | Stage 0 facts: the POS browser fleet and the Agent shape |
 | This reference | Requirements, design, technology choices, and open decisions |
 | [Implementation guide](implementation.md) | Ordered work with completion criteria |
 | [Rust craft standard](rust-craft.md) | API, deep module, data layout, authoring, and stage gates |
@@ -322,8 +323,9 @@ endpoints call the same Authority.
 | Agent shape | Chrome and Edge | Firefox | Safari |
 | --- | --- | --- | --- |
 | Workstation Agent on `ws://127.0.0.1` | Supported; Local Network Access permission or policy | Supported; Local Network Access prompt | Blocked |
-| Shared Agent Host on a LAN address | Supported; Local Network Access permission or policy | Blocked | Blocked |
+| Shared Agent Host on a LAN address | Supported by IP literal or `.local` name; Local Network Access permission or policy only for a public POS origin | Blocked | Blocked |
 
+The [baseline](baseline.md) records a test of the shared-host cell on the production network.
 A force-installed browser extension with `inari` as its native messaging host
 covers the blocked cells. Add it only when a customer needs one of them. The
 [browser transport research](../browser-agent-transport-research.md) holds the

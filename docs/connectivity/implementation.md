@@ -37,6 +37,7 @@ Stage 7 validates packaged release artifacts in addition to each stage's evidenc
 4. Inventory required Controller gates and Odoo fields at each public authorization boundary.
 5. Map each field to generic authority or the owning Device Adapter.
 6. Record the POS browser fleet: browser families and versions, Agent shapes, and Local Network Access policy.
+   The [baseline](baseline.md) holds the record.
 7. Record each managed surface that the Iroh Controller path replaces or removes.
 8. Select one bounded end-to-end slice and its acceptance scenarios.
 9. Inspect Rust manifests, toolchain, formatting, lints, and neighboring module interfaces.
