@@ -6,6 +6,11 @@ uv = "0.11.28"
 just = "latest"
 # Cargo wrapper that shares compiled work across checkouts; CI uses it too.
 "github:jdx/mr-boxington" = "0.4.0"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+"aqua:EmbarkStudios/cargo-deny" = "0.22.3"
+"github:Boshen/cargo-shear" = "1.14.1"
+typos = "1.53.0"
+zizmor = "1.33.1"
 actionlint = "1.7.12"
 helm = ["4.2.3", "3.21.3"]
 kustomize = "5.8.1"
@@ -23,6 +28,7 @@ yq = "4.53.3"
 "aqua:helm/chart-testing" = "3.14.0"
 "aqua:kubernetes-sigs/kind" = "0.32.0"
 "pipx:yamale" = "6.1.0"
-"pipx:marimo" = { version = "latest", recomended = "" }
+"pipx:marimo" = "latest"
 typst = "0.14.2"
 tinymist = "0.14.2"
+

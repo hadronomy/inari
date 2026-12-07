@@ -346,7 +346,7 @@ mod tests {
                 .unwrap(),
             fingerprint
         );
-        let mut changed = work.clone();
+        let mut changed = work;
         changed.normalized_device_options =
             serde_json::from_value(serde_json::json!({"dpi":203})).unwrap();
         assert_ne!(managed_work_fingerprint(&changed, expires_at).unwrap(), fingerprint);

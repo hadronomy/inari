@@ -56,7 +56,11 @@ pub(super) fn onboarding_error(error: inari_gateway::GatewayError) -> Onboarding
         GatewayError::NotFound(_) => OnboardingError::NotFound,
         GatewayError::Conflict(detail) => OnboardingError::Conflict(detail),
         GatewayError::Unavailable(_) => OnboardingError::Unavailable,
-        error => internal_error(error),
+        error @ (GatewayError::Capacity(_)
+        | GatewayError::Persistence(_)
+        | GatewayError::Serialization(_)
+        | GatewayError::CorruptState(_)
+        | GatewayError::Io(_)) => internal_error(error),
     }
 }
 

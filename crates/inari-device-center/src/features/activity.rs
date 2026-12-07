@@ -139,7 +139,11 @@ fn entries(
             PrintJobState::OutputConfirmed(OutputEvidence::Spooler) => " · Spooler evidence",
             PrintJobState::OutputConfirmed(OutputEvidence::Transport) => " · Transport evidence",
             PrintJobState::OutcomeUnknown => " · Check the output before a Reprint",
-            _ => "",
+            PrintJobState::Accepted
+            | PrintJobState::InProgress
+            | PrintJobState::Failed
+            | PrintJobState::Expired
+            | PrintJobState::Canceled => "",
         };
         Entry {
             occurred_at: job.occurred_at,

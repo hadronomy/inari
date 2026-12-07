@@ -1,0 +1,4 @@
+rules:
+  # Local actions already resolve from the checked-out commit.
+  self-repository:
+    disable: true

@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0048"]
 ---
 
 # Separate signing identities by trust boundary

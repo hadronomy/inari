@@ -1,3 +1,4 @@
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use toml::Value;
@@ -100,16 +101,17 @@ impl Cli {
                 let loaded = LoadedConfig::load()?;
                 match command {
                     ConfigCommand::Validate => {
-                        println!("Configuration is valid ({}).", loaded.origin);
+                        write_stdout(&format!("Configuration is valid ({}).\n", loaded.origin))?;
                     },
-                    ConfigCommand::Explain => print_explanation(&loaded),
+                    ConfigCommand::Explain => write_stdout(&explanation(&loaded))?,
                     ConfigCommand::PrintEffective { redact } => {
                         if !redact {
-                            eprintln!(
-                                "WARNING: effective configuration output includes sensitive values; handle it as a secret."
-                            );
+                            write_output(
+                                &mut io::stderr().lock(),
+                                "WARNING: effective configuration output includes sensitive values; handle it as a secret.\n",
+                            )?;
                         }
-                        println!("{}", effective_toml(&loaded, redact)?);
+                        write_stdout(&format!("{}\n", effective_toml(&loaded, redact)?))?;
                     },
                 }
                 Ok(CommandOutcome::Complete)
@@ -125,20 +127,18 @@ impl Cli {
 pub async fn migrate_database(loaded: &LoadedConfig) -> AppResult<()> {
     let database = ControllerDatabase::connect(&loaded.settings.database).await?;
     let report = database.migrate().await?;
-    println!(
-        "Controller database migrations are current ({} applied, {} pending).",
+    write_stdout(&format!(
+        "Controller database migrations are current ({} applied, {} pending).\n",
         report.applied.len(),
         report.pending.len(),
-    );
-    Ok(())
+    ))
 }
 
 pub async fn database_status(loaded: &LoadedConfig) -> AppResult<()> {
     let database = ControllerDatabase::connect(&loaded.settings.database).await?;
     let report = database.status().await?;
     if report.pending.is_empty() {
-        println!("Controller database migrations are current.");
-        return Ok(());
+        return write_stdout("Controller database migrations are current.\n");
     }
     Err(AppError::internal(
         "database_migrations_pending",
@@ -146,14 +146,29 @@ pub async fn database_status(loaded: &LoadedConfig) -> AppResult<()> {
     ))
 }
 
-fn print_explanation(loaded: &LoadedConfig) {
-    println!("Effective configuration source: {}", loaded.origin);
-    println!(
-        "Precedence (lowest to highest): built-in defaults, TOML files, INARI_SERVER_* environment variables."
-    );
-    println!(
-        "Secret-bearing output is redacted unless `config print-effective --no-redact` is used explicitly."
-    );
+/// Writes command output to stdout. A closed pipe or a full disk fails the
+/// command; the output is the command's only result.
+pub fn write_stdout(text: &str) -> AppResult<()> {
+    write_output(&mut io::stdout().lock(), text)
+}
+
+fn write_output(stream: &mut impl Write, text: &str) -> AppResult<()> {
+    stream
+        .write_all(text.as_bytes())
+        .and_then(|()| stream.flush())
+        .map_err(|source| {
+            AppError::internal("command_output", "The command output could not be written.")
+                .with_source(source)
+        })
+}
+
+fn explanation(loaded: &LoadedConfig) -> String {
+    let mut lines = vec![
+        format!("Effective configuration source: {}", loaded.origin),
+        "Precedence (lowest to highest): built-in defaults, TOML files, INARI_SERVER_* environment variables.".to_owned(),
+        "Secret-bearing output is redacted unless `config print-effective --no-redact` is used explicitly.".to_owned(),
+        String::new(),
+    ];
 
     // Read from the value `config` actually merged, not asserted here, so this
     // cannot describe a precedence the loader no longer implements.
@@ -161,13 +176,11 @@ fn print_explanation(loaded: &LoadedConfig) {
     let overridden = provenance.overrides();
     let total = provenance.all().len();
 
-    println!();
     if overridden.is_empty() {
-        println!("All {total} settings hold their built-in default.");
-        return;
+        lines.push(format!("All {total} settings hold their built-in default."));
+    } else {
+        lines.push(format!("{} of {total} settings are overridden:", overridden.len()));
     }
-
-    println!("{} of {total} settings are overridden:", overridden.len());
     let width = overridden
         .iter()
         .map(|(key, _)| key.len())
@@ -177,15 +190,20 @@ fn print_explanation(loaded: &LoadedConfig) {
         // `config` reports the path it resolved, relative to the working
         // directory. Absolute reads the same whichever directory the command
         // ran from. Done here because `Origin` borrows and cannot allocate.
-        match origin {
+        let line = match origin {
             Origin::File(path) => {
                 let shown = path.canonicalize();
                 let shown = shown.as_deref().unwrap_or(path);
-                println!("  {key:width$}  {}", shown.display());
+                format!("  {key:width$}  {}", shown.display())
             },
-            other => println!("  {key:width$}  {other}"),
-        }
+            Origin::Default | Origin::Environment | Origin::Unknown(_) => {
+                format!("  {key:width$}  {origin}")
+            },
+        };
+        lines.push(line);
     }
+    lines.push(String::new());
+    lines.join("\n")
 }
 
 fn effective_toml(loaded: &LoadedConfig, redact: bool) -> AppResult<String> {

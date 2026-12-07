@@ -132,8 +132,8 @@ role, scopes, and expiry.
 _Avoid_: pairing secret, browser claim
 
 **Agent Endpoint**:
-The authenticated local HTTPS address through which an operator session reaches
-an Agent.
+The pinned Agent identity and relay address through which an operator session
+reaches an Agent.
 _Avoid_: Agent URL, device IP
 
 **Policy Snapshot**:
@@ -147,8 +147,8 @@ Organization.
 _Avoid_: database service account, shared workload identity
 
 **Local Agent Interface**:
-The versioned HTTPS Interface that an operator session uses for Local Device
-Work, state queries, and event subscriptions on one Agent.
+The versioned protocol that an operator session uses for Local Device Work,
+state queries, and event subscriptions on one Agent.
 _Avoid_: hardware proxy, Workload Interface
 
 **Managed Workload Interface**:

@@ -47,14 +47,16 @@ fn compare_payload<T: RecordPayload>(payload: T, record: &Record) {
         canonical.digest().as_str(),
         record.record["digest"]
             .as_str()
-            .unwrap()
+            .expect("every vector record carries a string digest")
     );
 }
 
 fn fixture_signature<T: RecordPayload>(canonical: &CanonicalRecord<T>) -> HexBytes<64> {
-    let purpose = serde_json::to_value(T::PURPOSE).unwrap();
-    let seed =
-        Sha256::digest(format!("Inari cross-language fixture key: {}", purpose.as_str().unwrap()));
+    let purpose = serde_json::to_value(T::PURPOSE).expect("a record purpose serializes");
+    let purpose = purpose
+        .as_str()
+        .expect("a record purpose serializes as a string");
+    let seed = Sha256::digest(format!("Inari cross-language fixture key: {purpose}"));
     let key = SigningKey::from_bytes(&seed.into());
     HexBytes::new(
         key.sign(canonical.as_bytes())
@@ -63,9 +65,11 @@ fn fixture_signature<T: RecordPayload>(canonical: &CanonicalRecord<T>) -> HexByt
 }
 
 fn sign_fixture_manifest(bundle: &mut AuthorityBundle) {
-    bundle.revision.revision.manifest_digest =
-        AuthorityDigest::of(&serde_json_canonicalizer::to_vec(&bundle.manifest).unwrap());
-    let canonical = CanonicalRecord::new(bundle.revision.revision.clone()).unwrap();
+    bundle.revision.revision.manifest_digest = AuthorityDigest::of(
+        &serde_json_canonicalizer::to_vec(&bundle.manifest).expect("a manifest canonicalizes"),
+    );
+    let canonical = CanonicalRecord::new(bundle.revision.revision.clone())
+        .expect("a fixture revision is valid");
     let signature = fixture_signature(&canonical);
     bundle.revision = SignedAuthorityRevision::from_signature(
         canonical,

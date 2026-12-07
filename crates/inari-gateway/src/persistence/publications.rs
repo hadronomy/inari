@@ -145,7 +145,9 @@ impl GatewayRepository {
             let state = match message {
                 AgentPublication::CommandAccepted { .. } => Some(CommandState::Accepted),
                 AgentPublication::CommandRejected { .. } => Some(CommandState::Rejected),
-                _ => None,
+                AgentPublication::RuntimeEvent { .. }
+                | AgentPublication::StatusSnapshot { .. }
+                | AgentPublication::Error { .. } => None,
             };
             // Managed Work needs signed Agent State before a receipt can stop dispatch.
             if let Some(state) = state

@@ -21,6 +21,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_WARNINGS: deny
+
 concurrency:
   group: router-${{ github.ref }}
   cancel-in-progress: true
@@ -47,7 +50,7 @@ jobs:
       - name: Verify formatting and lints
         run: |
           mbx fmt --package inari-router -- --check
-          mbx clippy --locked --package inari-router --all-targets -- -D warnings
+          mbx clippy --locked --package inari-router --all-targets
 
       - name: Test policy, storage, and management mTLS
         run: mbx test --locked --package inari-router

@@ -121,19 +121,21 @@ fn invitation(window: &mut Window, cx: &mut App) -> Entity<InputState> {
 
 // ---- scripted fixtures ----
 
+fn device_id(raw: &str) -> DeviceId {
+    DeviceId::parse(raw).expect("story fixtures use valid Device ids")
+}
+
+fn job_id(raw: &str) -> JobId {
+    JobId::parse(raw).expect("story fixtures use valid job ids")
+}
+
 fn device(name: &str, kind: DeviceKind, state: DeviceState) -> Device {
+    let first_word = name
+        .split_whitespace()
+        .next()
+        .unwrap_or(name);
     Device {
-        id: DeviceId::parse(
-            format!(
-                "dev_{}",
-                name.split_whitespace()
-                    .next()
-                    .unwrap_or(name)
-                    .to_lowercase()
-            )
-            .as_str(),
-        )
-        .unwrap(),
+        id: device_id(&format!("dev_{}", first_word.to_lowercase())),
         name: name.into(),
         kind,
         state,
@@ -141,12 +143,7 @@ fn device(name: &str, kind: DeviceKind, state: DeviceState) -> Device {
 }
 
 fn job(id: &str, state: JobState, device: &str) -> Job {
-    Job {
-        id: JobId::parse(id).unwrap(),
-        device_id: DeviceId::parse(device).unwrap(),
-        state,
-        created_at: Utc::now(),
-    }
+    Job { id: job_id(id), device_id: device_id(device), state, created_at: Utc::now() }
 }
 
 fn mock_devices() -> Vec<Device> {
@@ -244,7 +241,7 @@ story! {
         };
         let connected = Status::service(ServiceState::Running, AgentConnection::Connected);
         page("story-gate")
-            .child(scenario("Running", connected.clone(), Some((online, 3))))
+            .child(scenario("Running", connected, Some((online, 3))))
             .child(scenario(
                 "Reconnecting",
                 Status::service(ServiceState::Running, AgentConnection::Reconnecting),
@@ -290,14 +287,14 @@ story! {
             AgentEvent {
                 sequence: 4,
                 occurred_at: now - Duration::minutes(2),
-                resource: EventResource::Device(DeviceId::parse("dev_label").unwrap()),
+                resource: EventResource::Device(device_id("dev_label")),
                 kind: AgentEventKind::DeviceDisconnected,
                 summary: "Label applicator went offline".into(),
             },
             AgentEvent {
                 sequence: 3,
                 occurred_at: now - Duration::minutes(18),
-                resource: EventResource::Job(JobId::parse("job_labels").unwrap()),
+                resource: EventResource::Job(job_id("job_labels")),
                 kind: AgentEventKind::JobQueued,
                 summary: "Job labels queued".into(),
             },
@@ -310,9 +307,9 @@ story! {
         ];
         let print_jobs = vec![
             PrintJob {
-                id: JobId::parse("0123456789abcdef0123456789abcdef").unwrap(),
+                id: job_id("0123456789abcdef0123456789abcdef"),
                 intent_id: "pi_v1_receipt".into(),
-                device_id: DeviceId::parse("dev_front").unwrap(),
+                device_id: device_id("dev_front"),
                 origin_kind: PrintOriginKind::Pos,
                 database: "odoo".into(),
                 document_kind: Some("customer_receipt".into()),
@@ -322,9 +319,9 @@ story! {
                 occurred_at: now - Duration::minutes(1),
             },
             PrintJob {
-                id: JobId::parse("job_unknown_receipt").unwrap(),
+                id: job_id("job_unknown_receipt"),
                 intent_id: "pi_v1_unknown_receipt".into(),
-                device_id: DeviceId::parse("dev_front").unwrap(),
+                device_id: device_id("dev_front"),
                 origin_kind: PrintOriginKind::Pos,
                 database: "odoo".into(),
                 document_kind: Some("customer_receipt".into()),
@@ -422,7 +419,7 @@ story! {
             controller_name: Some("Acme Operations".into()),
             controller_url: "https://controller.acme.example"
                 .parse()
-                .unwrap(),
+                .expect("the story controller URL is valid"),
             expires_at: Utc::now() + Duration::days(7),
             requires_mutual_tls: true,
             supported_protocol_versions: vec!["1".into()],

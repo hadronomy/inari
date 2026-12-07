@@ -53,6 +53,8 @@ pub fn hide_window(window: &mut Window, cx: &mut App) {
 #[cfg(windows)]
 fn hide_window_on_platform(window: &mut Window, _: &mut App) {
     if let Some(handle) = windows_handle(window) {
+        // SAFETY: `handle` belongs to the live GPUI window borrowed for this call, and
+        // ShowWindow rejects a stale handle with an error.
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(
                 handle,
@@ -77,6 +79,8 @@ fn hide_window_on_platform(window: &mut Window, _: &mut App) {
 pub fn show_window(window: &mut Window, cx: &mut App) {
     #[cfg(windows)]
     if let Some(handle) = windows_handle(window) {
+        // SAFETY: `handle` belongs to the live GPUI window borrowed for this call, and
+        // ShowWindow rejects a stale handle with an error.
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(
                 handle,
@@ -107,6 +111,9 @@ fn start_window_drag_on_platform(window: &Window) {
         return;
     };
 
+    // SAFETY: `handle` belongs to the live GPUI window borrowed for this call. Each call
+    // below takes the handle by value and fails on a stale one, and the
+    // message parameters are plain integers.
     unsafe {
         // A maximised window cannot be moved, so Windows discards the caption
         // press and the titlebar reads as dead rather than as refusing. The
@@ -140,7 +147,7 @@ fn start_window_drag_on_platform(_: &Window) {}
 /// fraction along the titlebar is what makes the restore feel like part of the
 /// drag rather than an event of its own.
 #[cfg(windows)]
-unsafe fn restore_under_pointer(handle: windows::Win32::Foundation::HWND) {
+fn restore_under_pointer(handle: windows::Win32::Foundation::HWND) {
     use windows::Win32::{
         Foundation::{POINT, RECT},
         UI::WindowsAndMessaging::{
@@ -151,10 +158,13 @@ unsafe fn restore_under_pointer(handle: windows::Win32::Foundation::HWND) {
 
     let mut cursor = POINT::default();
     let mut maximised = RECT::default();
+    // SAFETY: both out-parameters are live locals, and GetWindowRect rejects a
+    // stale handle with an error.
     let measured = unsafe {
         GetCursorPos(&mut cursor).is_ok() && GetWindowRect(handle, &mut maximised).is_ok()
     };
     if !measured {
+        // SAFETY: ShowWindow takes the handle by value and rejects a stale one.
         unsafe {
             let _ = ShowWindow(handle, SW_RESTORE);
         }
@@ -165,15 +175,20 @@ unsafe fn restore_under_pointer(handle: windows::Win32::Foundation::HWND) {
     let grip = (cursor.x - maximised.left) as f32 / width as f32;
     let depth = cursor.y - maximised.top;
 
+    // SAFETY: ShowWindow takes the handle by value and rejects a stale one.
     unsafe {
         let _ = ShowWindow(handle, SW_RESTORE);
     }
 
     let mut restored = RECT::default();
+    // SAFETY: `restored` is a live local, and GetWindowRect rejects a stale
+    // handle with an error.
     if unsafe { GetWindowRect(handle, &mut restored) }.is_err() {
         return;
     }
     let restored_width = restored.right - restored.left;
+    // SAFETY: SetWindowPos takes every argument by value, accepts no insert-after
+    // window, and rejects a stale handle.
     unsafe {
         let _ = SetWindowPos(
             handle,

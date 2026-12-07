@@ -201,7 +201,7 @@ jobs:
       packages: read
       pull-requests: write
     steps:
-      - name: Check out source
+      - name: Check out source # zizmor: ignore[artipacked] Tegami pushes the release branch and tags with these credentials.
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
@@ -348,12 +348,15 @@ jobs:
 
       - name: Verify Windows machine trust
         shell: pwsh
+        env:
+          RELEASE_DIRECTORY: ${{ steps.windows-release.outputs.directory }}
+          RELEASE_MSIX: ${{ steps.windows-release.outputs.msix }}
         run: |
-          $Release = "${{ steps.windows-release.outputs.directory }}"
+          $Release = $env:RELEASE_DIRECTORY
           $Root = Join-Path $Release "hadronomy-code-signing-root.cer"
           $Issuer = Join-Path $Release "inari-code-signing-issuer.cer"
           ./deploy/windows/verify-machine-trust.ps1 `
-            -Package "${{ steps.windows-release.outputs.msix }}" `
+            -Package $env:RELEASE_MSIX `
             -RootCertificate $Root `
             -IssuerCertificate $Issuer
 
@@ -409,7 +412,7 @@ jobs:
       packages: write
       pull-requests: write
     steps:
-      - name: Check out source
+      - name: Check out source # zizmor: ignore[artipacked] Tegami pushes the release branch and tags with these credentials.
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0

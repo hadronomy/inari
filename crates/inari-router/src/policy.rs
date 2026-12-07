@@ -115,7 +115,9 @@ impl VerifiedPolicy {
         {
             std::cmp::Ordering::Greater => Ok(true),
             std::cmp::Ordering::Equal if self.digest == previous.digest => Ok(false),
-            _ => Err(RouterError::GenerationConflict),
+            std::cmp::Ordering::Equal | std::cmp::Ordering::Less => {
+                Err(RouterError::GenerationConflict)
+            },
         }
     }
 }

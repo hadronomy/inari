@@ -102,7 +102,13 @@ pub(super) fn InvitationComposer(
                                     <a href="/auth/login?return_to=/onboarding" rel="external">"Sign in with another account"</a>
                                 </InlineNotice>
                             }.into_any(),
-                            error => view! {
+                            error @ (OnboardingError::Disabled
+                            | OnboardingError::InvalidRequest(_)
+                            | OnboardingError::NotFound
+                            | OnboardingError::Conflict(_)
+                            | OnboardingError::Unavailable
+                            | OnboardingError::Internal
+                            | OnboardingError::Transport) => view! {
                                 <InlineNotice kind="error">{error.to_string()}</InlineNotice>
                             }.into_any(),
                         })}

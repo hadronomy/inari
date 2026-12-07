@@ -294,7 +294,7 @@ impl RenderOnce for Readout {
                 canvas(|_, _, _| (), {
                     let id = id.clone();
                     move |bounds, _, window, _| {
-                        if record(id.clone(), f32::from(bounds.size.height)) {
+                        if record(id, f32::from(bounds.size.height)) {
                             window.refresh();
                         }
                     }

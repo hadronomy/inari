@@ -1,6 +1,8 @@
 name: Tegami PR Comment
 
 on:
+  # zizmor: ignore[dangerous-triggers] The job runs only trusted default-branch
+  # code; the pull request supplies a Markdown artifact that is posted, never run.
   workflow_run:
     workflows: ["Tegami PR"]
     types: [completed]

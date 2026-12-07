@@ -1,3 +1,8 @@
+# Resolve only releases that have been public for a week, so a compromised or
+# yanked release has time to be caught before it reaches Cargo.lock.
+[registry]
+global-min-publish-age = "7 days"
+
 [env]
 # Keep direct `cargo run` builds aligned with cargo-leptos' generated asset names.
 LEPTOS_OUTPUT_NAME = "inari-web"
@@ -7,6 +12,9 @@ LEPTOS_OUTPUT_NAME = "inari-web"
 # toolchain, so developers and CI need no extra install.
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"
+# Static CRT: the MSIX ships no Visual C++ redistributable. /Brepro and the
+# relative PDB path make two builds of one commit byte-identical.
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%"]
 
 [target.wasm32-unknown-unknown]
 rustflags = ['--cfg', 'getrandom_backend="wasm_js"']

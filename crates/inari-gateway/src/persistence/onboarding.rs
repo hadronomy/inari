@@ -169,7 +169,12 @@ impl GatewayRepository {
                     "an online enrollment cannot be revoked through its invitation".into(),
                 )),
                 InvitationState::Revoked => Ok(current),
-                _ => Err(GatewayError::Conflict("invitation could not be revoked".into())),
+                InvitationState::Created
+                | InvitationState::Enrolled
+                | InvitationState::Expired
+                | InvitationState::Failed => {
+                    Err(GatewayError::Conflict("invitation could not be revoked".into()))
+                },
             };
         }
         let invitation_id = invitation_id.parse::<InvitationId>()?;

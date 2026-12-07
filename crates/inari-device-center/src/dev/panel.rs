@@ -490,7 +490,7 @@ impl Panel {
             Kind::Pick { labels } => {
                 let selected = match knob.value {
                     Value::Choice(index) => index,
-                    _ => 0,
+                    Value::Flag(_) | Value::Number(_) | Value::Text(_) => 0,
                 };
                 control::labelled(
                     &theme,
@@ -534,7 +534,7 @@ impl Panel {
         }
         let initial = match &knob.value {
             Value::Text(text) => text.to_string(),
-            _ => String::new(),
+            Value::Flag(_) | Value::Number(_) | Value::Choice(_) => String::new(),
         };
         let state = cx.new(|cx| InputState::new(window, cx).default_value(initial));
         let focus_key = SharedString::from(format!("{story}/{label}-focus"));
@@ -553,7 +553,7 @@ impl Panel {
                 {
                     cx.refresh_windows();
                 },
-                _ => {},
+                InputEvent::Focus | InputEvent::Blur | InputEvent::PressEnter { .. } => {},
             }));
         self.fields.insert(label, state.clone());
         state
@@ -563,7 +563,7 @@ impl Panel {
 fn number(value: &Value) -> f32 {
     match value {
         Value::Number(number) => *number,
-        _ => 0.0,
+        Value::Flag(_) | Value::Text(_) | Value::Choice(_) => 0.0,
     }
 }
 

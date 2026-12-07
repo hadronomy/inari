@@ -49,7 +49,7 @@ impl ClientPairingView {
         });
         let subscription = cx.subscribe(&input, |view, _, event, cx| match event {
             InputEvent::PressEnter { .. } => view.review(cx),
-            _ => cx.notify(),
+            InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
         });
         Self {
             input,

@@ -27,6 +27,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_WARNINGS: deny
+
 concurrency:
   group: controller-${{ github.ref }}
   cancel-in-progress: true
@@ -54,7 +57,7 @@ jobs:
         run: >-
           mbx clippy --locked
           --package inari-gateway --package inari-migration --package inari-server
-          --all-targets -- -D warnings
+          --all-targets
 
       - name: Test Controller
         run: >-

@@ -47,7 +47,7 @@ async fn connect(config: &RouterConfig, name: &str, port: u16) -> zenoh::Session
     let directory = config
         .certificate_file
         .parent()
-        .unwrap();
+        .expect("the certificate file lives in a directory");
     let config = json!({
         "mode":"client", "connect":{"endpoints":[format!("tls/127.0.0.1:{port}")],"timeout_ms":2000},
         "listen":{"endpoints":[]},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
@@ -58,24 +58,24 @@ async fn connect(config: &RouterConfig, name: &str, port: u16) -> zenoh::Session
             "enable_mtls":true,"verify_name_on_connect":true
         }}}
     });
-    let config = zenoh::Config::from_json5(&config.to_string()).unwrap();
+    let config = zenoh::Config::from_json5(&config.to_string()).expect("the probe config is valid");
     tokio::time::timeout(Duration::from_secs(3), zenoh::open(config))
         .await
-        .unwrap()
-        .unwrap()
+        .expect("the probe connects within 3 seconds")
+        .expect("the router accepts the probe")
 }
 
 async fn current(handle: &SupervisorHandle, key: &SigningKey, generation: u64, agents: &[&str]) {
-    let signed = SignedPolicy::sign(policy(generation, agents), key).unwrap();
+    let signed = SignedPolicy::sign(policy(generation, agents), key).expect("the policy signs");
     let digest = signed
         .verify(&key.verifying_key(), "fleet-test")
-        .unwrap()
+        .expect("the signed policy verifies")
         .digest()
         .to_owned();
     let status = tokio::time::timeout(Duration::from_secs(20), handle.apply(signed))
         .await
-        .unwrap()
-        .unwrap();
+        .expect("the router applies the policy within 20 seconds")
+        .expect("the router accepts the policy");
     assert!(status.ready);
     assert_eq!(status.generation, Some(generation));
     assert_eq!(status.digest.as_deref(), Some(digest.as_str()));
@@ -83,39 +83,41 @@ async fn current(handle: &SupervisorHandle, key: &SigningKey, generation: u64, a
 
 async fn server_certificate(config: &RouterConfig, port: u16) -> io::Result<Vec<u8>> {
     let mut roots = RootCertStore::empty();
-    for root in rustls_pemfile::certs(&mut BufReader::new(
-        std::fs::File::open(&config.root_ca_file).unwrap(),
-    )) {
-        roots.add(root.unwrap()).unwrap();
+    for root in
+        rustls_pemfile::certs(&mut BufReader::new(std::fs::File::open(&config.root_ca_file)?))
+    {
+        roots
+            .add(root?)
+            .map_err(io::Error::other)?;
     }
-    let chain = rustls_pemfile::certs(&mut BufReader::new(
-        std::fs::File::open(&config.probe_certificate_file).unwrap(),
-    ))
-    .collect::<Result<Vec<_>, _>>()
-    .unwrap();
-    let key = rustls_pemfile::private_key(&mut BufReader::new(
-        std::fs::File::open(&config.probe_private_key_file).unwrap(),
-    ))
-    .unwrap()
-    .unwrap();
+    let chain = rustls_pemfile::certs(&mut BufReader::new(std::fs::File::open(
+        &config.probe_certificate_file,
+    )?))
+    .collect::<Result<Vec<_>, _>>()?;
+    let key = rustls_pemfile::private_key(&mut BufReader::new(std::fs::File::open(
+        &config.probe_private_key_file,
+    )?))?
+    .ok_or_else(|| io::Error::other("the probe key file holds no private key"))?;
     let client =
         ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()
-            .unwrap()
+            .map_err(io::Error::other)?
             .with_root_certificates(roots)
             .with_client_auth_cert(chain, key)
-            .unwrap();
+            .map_err(io::Error::other)?;
     let connector = TlsConnector::from(Arc::new(client));
     let stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    let server_name = ServerName::try_from("localhost").map_err(io::Error::other)?;
     let stream = connector
-        .connect(ServerName::try_from("localhost").unwrap(), stream)
+        .connect(server_name, stream)
         .await?;
-    Ok(stream
+    stream
         .get_ref()
         .1
         .peer_certificates()
-        .unwrap()[0]
-        .to_vec())
+        .and_then(|chain| chain.first())
+        .map(|certificate| certificate.to_vec())
+        .ok_or_else(|| io::Error::other("the router presented no certificate"))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

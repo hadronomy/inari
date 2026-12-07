@@ -259,7 +259,15 @@ impl AppError {
             | Self::NotImplemented { .. }
             | Self::ServiceUnavailable { .. }
             | Self::RequestTimeout => tracing::debug!(error = %self, code = self.code()),
-            _ => tracing::error!(error = %self, code = self.code()),
+            Self::Config(_)
+            | Self::Observability { .. }
+            | Self::RuntimeBuild { .. }
+            | Self::Bind { .. }
+            | Self::Serve { .. }
+            | Self::Signal { .. }
+            | Self::TaskJoin { .. }
+            | Self::GracefulShutdownTimeout { .. }
+            | Self::Internal { .. } => tracing::error!(error = %self, code = self.code()),
         }
 
         self
@@ -292,7 +300,10 @@ impl From<inari_gateway::GatewayError> for AppError {
             inari_gateway::GatewayError::Conflict(message) => Self::conflict(message),
             inari_gateway::GatewayError::Capacity(message) => Self::too_many_requests(message),
             inari_gateway::GatewayError::Unavailable(message) => Self::service_unavailable(message),
-            source => {
+            source @ (inari_gateway::GatewayError::Persistence(_)
+            | inari_gateway::GatewayError::Serialization(_)
+            | inari_gateway::GatewayError::CorruptState(_)
+            | inari_gateway::GatewayError::Io(_)) => {
                 Self::internal("managed_gateway_error", "The managed gateway operation failed.")
                     .with_source(source)
             },

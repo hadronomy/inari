@@ -56,10 +56,6 @@ impl ZenohHandle {
         self.session.clone()
     }
 
-    pub async fn snapshot(&self) -> AppResult<ZenohStatus> {
-        Ok(self.status_snapshot())
-    }
-
     pub async fn publish_bytes(&self, key: KeyExpression, payload: Bytes) -> AppResult<()> {
         self.put_bytes(key, payload, Encoding::default(), None)
             .await

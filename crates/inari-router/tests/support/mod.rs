@@ -10,7 +10,8 @@ pub fn issuer(name: &str) -> CertifiedIssuer<'static, KeyPair> {
         .push(DnType::CommonName, name);
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
+    let key = KeyPair::generate().expect("a test key generates");
+    CertifiedIssuer::self_signed(params, key).expect("a test CA self-signs")
 }
 
 pub fn certificate(
@@ -18,8 +19,9 @@ pub fn certificate(
     name: &str,
     usage: ExtendedKeyUsagePurpose,
 ) -> (String, String) {
-    let key = KeyPair::generate().unwrap();
-    let mut params = CertificateParams::new(vec!["localhost".into(), "127.0.0.1".into()]).unwrap();
+    let key = KeyPair::generate().expect("a test key generates");
+    let mut params = CertificateParams::new(vec!["localhost".into(), "127.0.0.1".into()])
+        .expect("the test subject names are valid");
     params
         .distinguished_name
         .push(DnType::CommonName, name);
@@ -28,7 +30,7 @@ pub fn certificate(
     (
         params
             .signed_by(&key, issuer)
-            .unwrap()
+            .expect("the test CA signs")
             .pem(),
         key.serialize_pem(),
     )

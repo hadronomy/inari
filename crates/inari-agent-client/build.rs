@@ -57,6 +57,9 @@ fn remove_schema_defaults(value: &mut serde_json::Value) {
                 remove_schema_defaults(item);
             }
         },
-        _ => {},
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {},
     }
 }

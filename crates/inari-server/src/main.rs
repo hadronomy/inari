@@ -1,4 +1,4 @@
-use inari_server::cli::{Cli, CommandOutcome, database_status, migrate_database};
+use inari_server::cli::{Cli, CommandOutcome, database_status, migrate_database, write_stdout};
 use inari_server::{AppError, LoadedConfig, ServerBuilder, build_runtime, init_observability};
 
 fn main() -> Result<(), AppError> {
@@ -26,8 +26,7 @@ fn main() -> Result<(), AppError> {
                     &output,
                 )
                 .await?;
-                println!("Signed authority bundle stored ({}).", digest.as_str());
-                Ok(())
+                write_stdout(&format!("Signed authority bundle stored ({}).\n", digest.as_str()))
             },
             CommandOutcome::Serve => {
                 ServerBuilder::new()

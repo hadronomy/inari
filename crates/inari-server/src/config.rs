@@ -186,11 +186,7 @@ fn classify(origin: Option<&str>) -> Origin<'_> {
 /// A table is not a setting: its own origin misleads, because a later layer
 /// writing one child does not own the table. An array is one leaf, because the
 /// layers replace an array whole.
-fn collect<'a>(
-    value: &'a config::Value,
-    prefix: &mut String,
-    out: &mut Vec<(String, Origin<'a>)>,
-) {
+fn collect<'a>(value: &'a config::Value, prefix: &mut String, out: &mut Vec<(String, Origin<'a>)>) {
     if let config::ValueKind::Table(table) = &value.kind {
         for (name, child) in table {
             let restore = prefix.len();
@@ -238,8 +234,7 @@ impl LoadedConfig {
             files: config_files(None)?,
             includes_environment: !overrides.is_empty(),
         };
-        let (settings, raw) =
-            build_settings(&origin.files, environment_source_with(overrides))?;
+        let (settings, raw) = build_settings(&origin.files, environment_source_with(overrides))?;
 
         Ok(Self { settings, origin, raw })
     }
@@ -759,13 +754,18 @@ fn is_environment_override_key(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Origin, ENVIRONMENT_ORIGIN};
+    use super::{ENVIRONMENT_ORIGIN, Origin};
 
     #[test]
     fn untouched_settings_report_the_built_in_default() {
-        let loaded = LoadedConfig::load_from_environment_map(HashMap::new())
-            .expect("defaults should load");
-        assert_eq!(loaded.provenance().origin_of("server.bind"), Some(Origin::Default));
+        let loaded =
+            LoadedConfig::load_from_environment_map(HashMap::new()).expect("defaults should load");
+        assert_eq!(
+            loaded
+                .provenance()
+                .origin_of("server.bind"),
+            Some(Origin::Default)
+        );
     }
 
     #[test]
@@ -785,8 +785,8 @@ mod tests {
 
     #[test]
     fn a_missing_key_is_not_a_default() {
-        let loaded = LoadedConfig::load_from_environment_map(HashMap::new())
-            .expect("defaults should load");
+        let loaded =
+            LoadedConfig::load_from_environment_map(HashMap::new()).expect("defaults should load");
         let provenance = loaded.provenance();
 
         // A typo must fail rather than read as "at its default".
@@ -809,18 +809,32 @@ mod tests {
         .expect("override should load");
 
         assert_eq!(ENVIRONMENT_ORIGIN, "the environment");
-        assert_eq!(loaded.provenance().origin_of("server.bind"), Some(Origin::Environment));
-        assert_eq!(loaded.provenance().origin_of("server.environment"), Some(Origin::Default));
+        assert_eq!(
+            loaded
+                .provenance()
+                .origin_of("server.bind"),
+            Some(Origin::Environment)
+        );
+        assert_eq!(
+            loaded
+                .provenance()
+                .origin_of("server.environment"),
+            Some(Origin::Default)
+        );
     }
 
     #[test]
     fn provenance_covers_every_effective_setting() {
-        let loaded = LoadedConfig::load_from_environment_map(HashMap::new())
-            .expect("defaults should load");
+        let loaded =
+            LoadedConfig::load_from_environment_map(HashMap::new()).expect("defaults should load");
         let all = loaded.provenance().all();
 
         assert!(all.len() > 50, "expected the whole tree, got {}", all.len());
-        assert!(all.windows(2).all(|pair| pair[0].0 <= pair[1].0), "keys should be sorted");
+        assert!(
+            all.windows(2)
+                .all(|pair| pair[0].0 <= pair[1].0),
+            "keys should be sorted"
+        );
     }
 
     use std::collections::HashMap;

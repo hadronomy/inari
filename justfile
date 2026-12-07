@@ -1,5 +1,9 @@
 set windows-shell := ["powershell", "-NoLogo", "-NoProfile", "-Command"]
 
+# Cargo fails on any compiler or Clippy warning without changing build
+# fingerprints, so the gate reuses what an ordinary build already compiled.
+export CARGO_BUILD_WARNINGS := "deny"
+
 # Show the available repository workflows.
 default:
     @just --list --unsorted
@@ -11,20 +15,20 @@ sync:
 
 # Format every language surface.
 format:
-    cargo fmt
+    mbx fmt --all
     uv run --no-sync --group dev ruff format packages/agent deploy/windows deploy/odoo
     bun run format
 
 # Lint the Python packages with Ruff and every Rust target with Clippy.
 lint:
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
-    cargo clippy -p inari-web --no-default-features --features ssr -- -D warnings
+    mbx clippy --workspace --all-targets --all-features
+    mbx clippy -p inari-web --no-default-features --features ssr
     uv run --no-sync --group dev ruff check packages/agent deploy/windows deploy/odoo
     bun run lint
 
 # Validate the hydration crate for the browser target.
 lint-wasm:
-    cargo clippy -p inari-web-frontend --target wasm32-unknown-unknown -- -D warnings
+    mbx clippy -p inari-web-frontend --target wasm32-unknown-unknown
 
 # Type check the Python packages with ty.
 typecheck:
@@ -60,7 +64,7 @@ build-windows:
 
 # Build the server binary and hydrated WASM/CSS bundle.
 build-web:
-    cargo leptos build --release
+    mbx leptos build --release
 
 # Lint, render, schema-check, and package the Kubernetes distribution.
 check-kubernetes:
@@ -70,10 +74,22 @@ check-kubernetes:
 check-kubernetes-server:
     scripts/validate-kubernetes-server.sh
 
+# Check spelling, dependency policy, unused dependencies and workflows.
+check-hygiene:
+    typos
+    cargo-deny --locked check
+    cargo-shear
+    zizmor --offline .github/workflows
+
+# Run the Rust tests and doctests.
+test-rust:
+    mbx nextest run --workspace --no-tests=warn
+    mbx test --workspace --doc
+
 # Run the repository verification suite.
-check: lint lint-wasm typecheck check-release check-docs check-contracts
-    cargo fmt --check
-    cargo test --workspace
+check: lint lint-wasm typecheck check-release check-docs check-contracts check-hygiene
+    mbx fmt --all --check
+    just test-rust
     uv run --no-sync --group dev python -m pytest deploy/windows/tests -q
     uv run --directory packages/agent --group dev pytest tests -q
     just check-kubernetes

@@ -77,7 +77,7 @@ fn signature_binds_every_policy_fact_and_fleet() {
             .verify(&key.verifying_key(), "fleet-test")
             .is_err()
     );
-    changed = signed.clone();
+    changed = signed;
     changed
         .signature
         .replace_range(..2, "00");
@@ -140,7 +140,7 @@ fn policy_rejects_ambiguous_or_excessive_authority() {
     let mut value = base.clone();
     value.expires_at = value.issued_at + Duration::minutes(6);
     invalid.push(value);
-    let mut value = base.clone();
+    let mut value = base;
     value.not_before = value.expires_at;
     invalid.push(value);
     for value in invalid {
