@@ -4,7 +4,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from ..services.http_client import RemoteServiceError
-from ..services.managed_work import build_managed_work_client
+from ..services.controller import build_controller_client
 
 
 _logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ class InariInventorySetup(models.Model):
         )
         if not identity:
             raise UserError(_("Connect an Organization Workload Identity first."))
-        with identity._managed_work_client() as client:
+        with identity._controller_client() as client:
             snapshot = client.inventory()
         self._apply_inventory(snapshot, identity.organization_id.controller_uuid)
 
@@ -229,7 +229,7 @@ class InariConnectionWizard(models.TransientModel):
         if self.company_id not in self.env.companies:
             raise AccessError(_("Select an allowed company."))
         try:
-            with build_managed_work_client(
+            with build_controller_client(
                 database=self.env.cr.dbname,
                 company_id=self.company_id.id,
                 organization_id=self.organization_uuid,

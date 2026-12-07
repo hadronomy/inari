@@ -1,7 +1,7 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from ..services.managed_work import build_managed_work_client
+from ..services.controller import build_controller_client
 
 
 class InariWorkloadIdentity(models.Model):
@@ -42,8 +42,7 @@ class InariWorkloadIdentity(models.Model):
         self.write({"state": "revoked"})
         return True
 
-
-    def _managed_work_client(self):
+    def _controller_client(self):
         self.ensure_one()
         self._check_scope()
         if self.state != "active":
@@ -53,9 +52,9 @@ class InariWorkloadIdentity(models.Model):
         )
         if not setup.controller_url or setup.state == "decommissioned":
             raise UserError(
-                _("Managed Device Work is not configured for this company.")
+                _("The Controller is not configured for this company.")
             )
-        return build_managed_work_client(
+        return build_controller_client(
             database=self.env.cr.dbname,
             company_id=self.company_id.id,
             organization_id=self.organization_id.controller_uuid,
