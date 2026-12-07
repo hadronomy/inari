@@ -122,8 +122,14 @@ configuration, and its permitted Client Grants.
 _Avoid_: login, token exchange
 
 **Pairing Request**:
-A time-limited request for a Device Manager to approve a Client Pairing.
+A time-limited request for a Client Pairing that an open Pairing Window
+approves.
 _Avoid_: pending login, approval token
+
+**Pairing Window**:
+A short period, opened on purpose by a Device Manager for one Agent, in which
+the Agent approves each Pairing Request with a valid Pairing Assertion.
+_Avoid_: enrollment mode, auto-approval
 
 **Pairing Assertion**:
 A signed Odoo statement that binds one Pairing Request to its browser key,

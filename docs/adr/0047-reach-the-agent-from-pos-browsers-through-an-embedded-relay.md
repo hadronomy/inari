@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0049"]
 ---
 
 # Reach the Agent from POS browsers through an embedded relay
@@ -10,10 +11,22 @@ the Agent `EndpointId` from the Device Binding through that relay. iroh QUIC
 authenticates the Agent end to end, so the path needs no certificate, no local
 certificate authority, and no internet access.
 
-The Device Binding names the relay by an IP literal in a local range or by a
-`.local` name. Chromium lets an HTTPS page open `ws://` only when the URL itself
-shows a local address, and it decides before DNS resolution. A DNS name such as
-`inari-host.example.com` is blocked as mixed content.
+The Device Binding names the relay by IP literals in local ranges. Chromium
+lets an HTTPS page open `ws://` only when the URL itself shows a local address,
+and it decides before DNS resolution. A DNS name such as
+`inari-host.example.com` is blocked as mixed content. The Agent reports each of
+its local IP literals (LAN, NetBird, and loopback on the same host) to the
+Controller over the managed plane, and the Controller writes them into the
+Device Binding. The SDK opens all candidates at once, keeps the first relay
+that answers, and caches it. The pinned `EndpointId` makes a wrong candidate
+fail safe, so the Agent Host needs no DHCP reservation and no mDNS name.
+
+Chromium logs "This endpoint should be available via WSS. Insecure access is
+deprecated." for each allowed `ws://` connection from an HTTPS page. That text
+is the generic Blink mixed content message. It does not announce the end of
+the Local Network Access exemption, which the Local Network Access draft
+specifies and Chrome documents as the path for local servers without a public
+certificate.
 
 The Agent runs a second, relay-only endpoint for browsers. The main endpoint
 keeps managed relays, direct paths, and address lookup for native Clients.
@@ -28,10 +41,9 @@ when the signature matches the Client Pairing, the relay recorded the paired
 Client Grant is active within the ADR-0014 limits. The Agent rejects `Bind` and
 pairing methods sent as 0-RTT data.
 
-Pairing keeps the ADR-0009 roles: the Pairing Assertion, Device Center approval
-with OS authentication, the ten-minute expiry, the exact origin, and the
-content security policy. The three-word phrase derives from the keying-material
-export, so both screens show the same connection.
+Pairing keeps the ADR-0009 Pairing Assertion, the ten-minute expiry, the exact
+origin, and the content security policy. The Agent approves a Pairing Request
+in a Pairing Window ([ADR-0049](0049-approve-pos-browser-pairings-in-a-pairing-window.md)).
 
 The binding proof replaces access tokens, DPoP, nonces, the `jti` replay cache,
 the `htu` and `Host` rules, and the clock-offset retry. irpc streams and typed
@@ -47,19 +59,28 @@ Reconciliation stay.
 Chrome and Edge ask for the Local Network Access permission, or read its
 enterprise policy, only when the POS page loads from a more public address than
 the Agent. A POS page served from a private address reaches a LAN or NetBird
-Agent with no prompt. A force-installed browser extension with `inari` as its native
-messaging host covers the blocked cells. Inari adds it only when a customer
-needs one of them.
+Agent with no prompt. Fleet policy sets `LocalNetworkAllowedForUrls` for the
+paired origin, so a POS page that later moves to a public host still connects
+with no prompt. The temporary opt-out policy is never used.
+
+WebTransport with `serverCertificateHashes` is the first fallback for the
+blocked cells, or for a Chromium change to the exemption. The Agent makes its
+certificates in advance, each valid for 14 days or less, and the Device Binding
+carries their hashes for months ahead, so the path works offline. A
+force-installed browser extension with `inari` as its native messaging host is
+the last fallback. Inari builds a fallback only when a customer or a browser
+change needs it.
 
 The page or a dedicated worker owns the connection. A service worker cannot,
 because Local Network Access rejects its requests.
 
-The path ships when a released crate gives the WebAssembly SDK the hybrid key
-exchange that ADR-0048 requires. The Agent offers no classical fallback in the
-meantime.
+The WebAssembly SDK offers the hybrid key exchange that ADR-0048 requires. The
+Agent offers no classical fallback.
 
 The rejected alternatives were trusted local HTTPS, which needs a local
 certificate authority and certificate renewal; a route through the Odoo
-server, which fails when the WAN is down; WebTransport with certificate hashes,
-which needs a second QUIC stack; WebRTC, which needs offline signaling; and a
-public DNS name, which needs DNS and online renewal.
+server, which fails when the WAN is down; WebTransport with certificate hashes
+as the first path, which needs a second QUIC stack; WebRTC, which needs offline
+signaling; and a public DNS name, which needs DNS and online renewal. Odoo 19
+uses a public name per IoT box, and its documentation lists DNS failures as a
+known setup problem.

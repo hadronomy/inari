@@ -122,7 +122,7 @@ constructors, without a dependency injection framework.
 | Browser Clients | Selected | Rust SDK compiled to WebAssembly; Iroh through a relay embedded in Agent |
 | Device Center UI | Selected | Rune, pinned to one `dev` revision |
 | Local discovery | Optional | mDNS/DNS-SD for native Clients through Iroh address lookup |
-| First-pairing UI | Recommended | App link or QR invitation with explicit local approval |
+| First-pairing UI | Recommended | App link or QR invitation with explicit local approval; POS browsers pair in a Pairing Window ([ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md)) |
 | Local diagnostics | Recommended | Structured tracing and a content-free Diagnostics Bundle |
 
 The stack is selected. Implementation includes security and lifecycle
@@ -323,11 +323,12 @@ endpoints call the same Authority.
 | Agent shape | Chrome and Edge | Firefox | Safari |
 | --- | --- | --- | --- |
 | Workstation Agent on `ws://127.0.0.1` | Supported; Local Network Access permission or policy | Supported; Local Network Access prompt | Blocked |
-| Shared Agent Host on a LAN address | Supported by IP literal or `.local` name; Local Network Access permission or policy only for a public POS origin | Blocked | Blocked |
+| Shared Agent Host on a LAN address | Supported by IP literal candidates; Local Network Access permission or policy only for a public POS origin | Blocked | Blocked |
 
 The [baseline](baseline.md) records a test of the shared-host cell on the production network.
-A force-installed browser extension with `inari` as its native messaging host
-covers the blocked cells. Add it only when a customer needs one of them. The
+WebTransport with certificate hashes is the first fallback for the blocked
+cells, and a force-installed extension with `inari` as its native messaging
+host is the last. Add one only when a customer needs it. The
 [browser transport research](../browser-agent-transport-research.md) holds the
 evidence, the rejected candidates, and the prototype questions.
 
