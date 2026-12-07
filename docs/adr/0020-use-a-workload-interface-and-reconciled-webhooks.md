@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0050"]
 ---
 
 # Use the Managed Workload Interface and reconciled webhooks
