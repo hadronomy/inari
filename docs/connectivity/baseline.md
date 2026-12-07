@@ -86,8 +86,189 @@ message for an allowed `ws://` connection from an HTTPS page, not a notice that
 the exemption ends
 ([browser transport research](../browser-agent-transport-research.md#deprecation-and-friction-review)).
 
-## Still to record
+## Repository and release
 
-- Every coupled field and setup gate, with its owner and target disposition.
-- The Odoo server path and the shipped platform list.
-- The first slice and its acceptance scenarios.
+Source: `main` at `52f09f5e`, checked on 2026-12-07.
+
+| Fact | Value |
+| --- | --- |
+| Rust | Toolchain 1.100.1, edition 2024, `rust-version = "1.100"`, resolver 3 |
+| Dependency cooldown | Three days in `.cargo/config.toml` and Dependabot |
+| Package versions | Agent, Device Center, and print contracts `1.20.0-alpha.14`; Odoo addon `19.0.1.3.0` |
+| Local Agent contract | `contracts/local-agent.openapi.json` version `1.20.0a1`, Contract Major 1 |
+| Production | Controller chart `0.3.3`; Agent `1.20.0.1023` on WORKSTATION |
+| Research revisions | The research notes pin external projects, not this repository. Their Inari claims match `52f09f5e` |
+
+### Shipped platforms
+
+Decided on 2026-12-07. Every stage passes on each row under its real account.
+
+| Artifact | Platform |
+| --- | --- |
+| Agent service, Device Center, `inari` CLI | Windows x64, packaged as MSIX |
+| Controller | `linux/amd64` container image |
+| Browser SDK | `wasm32-unknown-unknown` in Chrome and Edge ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) |
+| Odoo addon | Odoo 19 |
+
+CI also compiles Device Center on Linux and macOS. Those builds keep the code
+portable. They are not shipped.
+
+## Odoo server path
+
+Source: `mze-infra` at `83329de` (`docs/inari.md`, `docs/operations.md`), checked on 2026-12-07.
+
+- Odoo 19 runs in K3s, namespace `odoo`, on one Rocky Linux node at
+  `10.10.10.240`, with a CloudNativePG database.
+- Staff reach `odoo.eden.mizonaecologica.es` through NetBird DNS.
+- The Inari addon is a separate signed OCI artifact, pinned by digest. A
+  migration Job installs it.
+- Odoo signs Pairing Assertions through the non-exportable OpenBao Transit key
+  `transit/keys/inari-odoo-pairing-odoo-1`.
+- Odoo reads Inventory from the Controller at
+  `https://inari.eden.mizonaecologica.es` with an OIDC workload credential
+  from OpenBao. ZITADEL is the issuer.
+- The Controller reaches the Agent through three Zenoh routers.
+  [ADR-0046](../adr/0046-carry-the-managed-plane-over-iroh.md) replaces them.
+
+Production state: Inari is installed. Receipt activation stays off until the
+Device Test and the Client Pairing complete. Managed dispatch is disabled. The
+Agent Endpoint uses a Let's Encrypt certificate for
+`inari-workstation.eden.mizonaecologica.es` that an operator copies to the
+Agent Host. ADR-0047 removes that certificate.
+
+## Coupled fields and setup gates
+
+Source: `main` at `52f09f5e`. Paths are relative to
+`packages/odoo-inari/inari_devices/` unless they start with `crates/` or
+`packages/`.
+
+Owners use the roles from the [reference](README.md#component-boundaries). Odoo
+business fields stay in the Odoo Device Adapter. The Agent never authorizes on
+an Odoo field.
+
+### POS browser and Agent
+
+| Field or gate | Current code | Target owner | Disposition |
+| --- | --- | --- | --- |
+| `inari.agent.endpoint.origin` | `models/pairing.py` | Odoo Device Adapter; the Agent records it in the Client Pairing | Keep |
+| `inari.agent.endpoint.endpoint_url`, `certificate_fingerprint` | `models/pairing.py` | The Agent publishes; the Odoo Device Adapter stores | Replace with the browser `EndpointId` and relay candidates ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) |
+| `inari.agent.endpoint.state`, `last_seen_at` | `models/pairing.py` | Odoo Device Adapter | Keep |
+| `inari.pairing.assertion`: key thumbprint, origin, Agent, POS configuration, session, Organization, Site, issuer, `jti`, expiry | `models/pairing.py`, `services/pairing_assertions.py` | The Odoo Device Adapter signs; the Agent verifies | Keep. The Agent field holds the Agent `EndpointId` ([ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md)) |
+| Local token, DPoP, `/auth/*`, `/pairing/v1/*` | `packages/agent/inari/local_api`, `static/src/client_pairing.js` | Agent | Replace with the binding proof and irpc pairing methods (ADR-0047, ADR-0049) |
+| `pos.config` receipt, cash drawer, scale, and scanner bindings | `models/pos_config.py` | Odoo Device Adapter | Keep. Their endpoint part follows the `endpoint_url` row |
+| Device Binding and Binding Revision: `driver_profile_digest`, `normalized_options`, `authorization_digest` | `models/bindings.py` | Odoo Device Adapter | Keep in Odoo. The Agent authorizes by Client Grant and Device |
+| Print Intent identity: `idempotency_key`, `payload_fingerprint`, `origin_submission_key`, `contract_version` | `models/work.py` | The Odoo Device Adapter builds it; the Agent scopes the Idempotency Key to the Client | Keep. `contract_version` becomes the Contract Major in the ALPN |
+| Device Test Result: `signed_result`, `driver_profile_digest`, `pattern_version` | `models/bindings.py`, `packages/agent/inari/device_tests` | The Agent produces Output Evidence; Odoo stores the result | Keep |
+| Drawer intents, scale lease, event lease | `/v1/drawer-intents`, `/v1/events/*` | Agent | Change the transport to irpc streams (ADR-0047) |
+
+### Odoo and Controller
+
+| Field or gate | Current code | Target owner | Disposition |
+| --- | --- | --- | --- |
+| `inari.connection.wizard`: `controller_url`, `organization_uuid`, `issuer_url`, `client_id` | `models/inventory.py` | Odoo Device Adapter | Keep |
+| `inari.workload.identity` and its OpenBao credential | `models/setup.py`, `services/workload_identity.py`, `services/openbao.py` | Odoo Device Adapter | Keep for Inventory reads |
+| Inventory projection: Organization, Site, Agent, Device, Device Capability | `models/projections.py`, `services/inventory.py`, `GET /api/inari/v1/workload/inventory` | The Controller publishes; Odoo keeps read-only copies | Keep. `inari.agent.endpoint_url` and `certificate_fingerprint` change to `EndpointId` |
+| `inari.managed.work`, the Managed Work client, `/api/inari/v1/managed-work/*` | `models/projections.py`, `services/managed_work.py`, `crates/controller/src/managed_gateway` | None | Remove ([ADR-0050](../adr/0050-remove-managed-work.md)) |
+| Report Binding, Report Sequence, Report Sequence Document | `models/bindings.py`, `models/reporting.py` | None | Remove (ADR-0050) |
+| `inari.webhook.delivery`, `inari.reconciliation.cursor` | `models/recovery.py` | None | Remove (ADR-0050) |
+| Controller jobs: `/agents/{agent_id}/jobs`, `/jobs/{job_id}`, cancellation | `crates/controller/src/http/routes/api/inari.rs`, `managed_gateway/jobs.rs` | None | Remove (ADR-0050) |
+| `inari.release.set` | `models/setup.py`, `packages/agent` | The release owner signs; the Agent and Odoo check | Keep |
+| Decommission Run, Evidence, Purge Authority | `models/recovery.py`, `packages/agent` purge | Odoo starts the run; the Agent executes it | Keep. Build after the cutover |
+| `inari.setup.state`: `state`, `contract_major`, `addon_version`, `controller_url` | `models/setup.py` | Odoo Device Adapter | Change. Local POS readiness must not depend on the Controller |
+| `inari.alert` | `models/setup.py` | Odoo Device Adapter | Keep |
+
+### Controller and Agent
+
+| Field or gate | Current code | Target owner | Disposition |
+| --- | --- | --- | --- |
+| Enrollment and invitations: `/enrollments`, `/invitations/{invitation_id}` | `crates/controller/src/http/routes/api/inari.rs` | Agent pairing | Replace with an iroh invitation ticket (ADR-0046) |
+| Credential retirement: `/agents/{agent_id}/credential-retirement` | same file | Agent | Replace with Client Grant revocation |
+| Zenoh routers, Router policy, step-ca, mTLS identities, the Router acknowledgment in `/readyz` | `crates/controller/src/zenoh`, `managed_gateway/router_policy*.rs` | None | Remove at the cutover (ADR-0046) |
+| Fleet reads and audit: `FleetRead`, `AuditRead` permissions | `crates/controller/src/identity` | Controller | Keep |
+| Managed dispatch in the Python Agent | `packages/agent/inari/gateway`, `spool` | None | Remove with the Python Agent at the cutover (ADR-0050) |
+
+## Shipped browser workflow
+
+Source: `static/src/` at `52f09f5e`.
+
+| Workflow | Modules |
+| --- | --- |
+| Receipt print | `inari_printer.js`, `pos_printer_patch.js`, `submission_context.js` |
+| Preparation print | `preparation_print.js` |
+| Cash drawer | `cashbox_patch.js`, `drawer_intent_store.js` |
+| Scale | `scale_patch.js`, `device_stream_*.js` |
+| Scanner | `scanner_patch.js`, `device_input_adapter.js` |
+| Print recovery | `print_recovery.js`, `recovery_dialog.js`, `recovery_store.js` |
+| Test receipt | `test_receipt_dialog.js`, `test_receipt_runner.js` |
+| Client Pairing | `client_pairing.js`, `client_pairing_dialog.js` |
+
+Offline requirements: the POS keeps printing, opening the drawer, and reading
+the scale and scanner with the WAN and Odoo down, within the
+[ADR-0014](../adr/0014-limit-offline-client-trust.md) limits. The Odoo POS
+service worker serves the cached page and the WASM module. Odoo and the WAN are
+not on the device path (ADR-0047).
+
+## First slice
+
+Decided on 2026-12-07: the administration skeleton. Later slices add the native
+test print, then the browser receipt.
+
+The `inari` CLI registers its key over the named pipe, connects over loopback
+iroh, and reads Agent readiness and events from the Rust Agent service.
+
+| Module | Owns |
+| --- | --- |
+| `contract` | The `inari/admin/1` ALPN, the administrative request enum (`Readiness`, `Subscribe`), limits |
+| `sdk` | The administrative client: key storage, Key Registration, connection, reconnect |
+| `inari` | The service host, the Key Registration server, the loopback endpoint, and the `status` command |
+
+Caller example, to refine in stage 1:
+
+```rust
+let agent = sdk::admin::connect(AdminOptions::default()).await?;
+let readiness = agent.readiness().await?;
+let mut events = agent.subscribe(EventFilter::All).await?;
+while let Some(event) = events.next().await {
+    match event? {
+        AdminEvent::Gap { .. } => { /* reread readiness */ }
+        other => render(other),
+    }
+}
+```
+
+Data access: the Agent keeps readiness in memory. Key registrations are in
+memory in this slice; the CLI registers again on each run. The store owns them
+from the native test print slice. The CLI key stays in the OS secret store.
+
+Initial resource budgets, measured in stage 1:
+
+| Budget | Value |
+| --- | --- |
+| Agent resident memory at idle | 40 MiB or less |
+| Readiness round trip on loopback, p99 | 50 ms or less |
+| Administrative connections | 16 at most |
+| Events queued per subscriber | 256, then a `Gap` event |
+| Key Registration message | 4 KiB at most, 2 s timeout |
+
+Acceptance scenarios on WORKSTATION:
+
+1. The MSIX installs and starts the Rust Agent service as LocalService. The
+   pipe owner is `NT SERVICE\InariAgent`.
+2. An Agent Administrator runs `inari status`. It prints Ready, the version,
+   and the boot identity within one second.
+3. `inari status --watch` shows live events. After a service restart it
+   reconnects, shows the new boot identity, and reports the gap.
+4. A standard user's `inari status` fails at Key Registration with a typed
+   error. A key that is not registered fails at the loopback endpoint.
+5. Another process cannot take the pipe name before the Agent. A remote host
+   cannot reach the loopback endpoint.
+6. A subscriber that stops reading gets a `Gap`, and the Agent stays inside its
+   memory budget.
+
+## Existing failures
+
+| Check | Result on `52f09f5e` | Effect on the first slice |
+| --- | --- | --- |
+| `just lint`, `lint-wasm`, `check-docs`, `check-release`, `check-contracts`, `check-hygiene`, `bun run typecheck` | Pass | None |
+| `uvx ty check` | 205 diagnostics in the Python Agent and Odoo addon. CI does not run it | None. The Python Agent leaves at the cutover |
+| `inari.setup.state.addon_version` default | `19.0.1.2.0`, while the manifest is `19.0.1.3.0` | None. Fix with the setup gate change |

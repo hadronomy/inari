@@ -1,12 +1,13 @@
 ---
 status: accepted
+amended_by: ["0050"]
 ---
 
 # Carry the managed plane over iroh
 
 The Controller reaches each Agent as an iroh peer. It pairs with the Agent
-like any other Client and holds a fleet Client Grant. irpc carries Dispatch
-Envelopes to the Agent and signed Agent State Envelopes back.
+like any other Client and holds a fleet Client Grant. irpc carries signed
+Agent State Envelopes from the Agent to the Controller.
 
 An invitation ticket starts the pairing. An Agent Administrator approves it on
 the Agent. The Agent then stores the Controller `EndpointId` with its Client
@@ -21,14 +22,10 @@ HTTPS enrollment, and the vendored Zenoh transport patch. The Release Set no
 longer contains Zenoh. Managed production no longer requires three Zenoh
 routers. Relay ownership and availability remain an open decision.
 
-These controls stay above the transport:
-
-- HPKE Dispatch Envelopes, their recipient-key rotation, and the persisted
-  `(Dispatch Epoch, sequence)` check from ADR-0039. ADR-0048 changes the KEM.
-- The signing identities from ADR-0042.
-- Pending payloads in PostgreSQL from ADR-0028.
-
-They protect content end to end and at rest, which a transport cannot do.
+The signing identities from ADR-0042 stay above the transport. They let a
+verifier check a stored Agent State Envelope, which a transport cannot do.
+[ADR-0050](0050-remove-managed-work.md) removes Managed Work, so the
+Controller sends no Dispatch Envelopes.
 
 The rejected alternative kept Zenoh beside iroh. It keeps two identity
 systems, a certificate authority, and a router process that the Agent does not
