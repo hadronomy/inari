@@ -1714,40 +1714,6 @@
             "title": "Failed Status Publication Count",
             "type": "integer"
           },
-          "last_applied_controller_sequence": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Applied Controller Sequence"
-          },
-          "last_command_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Command At"
-          },
-          "last_command_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Command Id"
-          },
           "last_data_plane_activity_at": {
             "anyOf": [
               {

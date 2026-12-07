@@ -19,12 +19,6 @@ class UpstreamConnectionState(StrEnum):
     RECOVERING = "recovering"
 
 
-class GatewayInboundCommandState(StrEnum):
-    RECEIVED = "received"
-    ACCEPTED = "accepted"
-    REJECTED = "rejected"
-
-
 class GatewayOutboxState(StrEnum):
     PENDING = "pending"
     SENT = "sent"
@@ -70,25 +64,6 @@ class MutualTlsMode(StrEnum):
 
 class CertificateBootstrapAuthType(StrEnum):
     OTT = "ott"
-
-
-class ControllerAction(StrEnum):
-    SYSTEM_READ = "system:read"
-    DEVICES_READ = "devices:read"
-    EVENTS_READ = "events:read"
-    JOBS_CANCEL = "jobs:cancel"
-    COMMANDS_EXECUTE = "commands:execute"
-    MANAGED_WORK_DISPATCH = "managed_work:dispatch"
-
-
-SUPPORTED_CONTROLLER_ACTIONS = (
-    ControllerAction.SYSTEM_READ,
-    ControllerAction.DEVICES_READ,
-    ControllerAction.EVENTS_READ,
-    ControllerAction.JOBS_CANCEL,
-    ControllerAction.COMMANDS_EXECUTE,
-    ControllerAction.MANAGED_WORK_DISPATCH,
-)
 
 
 class ManagedCertificateState(StrEnum):
@@ -226,61 +201,10 @@ class ZenohDataPlaneConfig:
 
 
 @dataclass(slots=True, frozen=True)
-class AgentManagedScope:
-    organization_id: str
-    site_id: str
-    agent_id: str
-
-    def to_persisted_dict(self) -> dict[str, str]:
-        return {
-            "organization_id": self.organization_id,
-            "site_id": self.site_id,
-            "agent_id": self.agent_id,
-        }
-
-
-@dataclass(slots=True, frozen=True)
-class Ed25519VerificationJwk:
-    x: str
-    kid: str
-    kty: str = "OKP"
-    crv: str = "Ed25519"
-    alg: str = "EdDSA"
-    use: str = "sig"
-
-    def to_persisted_dict(self) -> dict[str, str]:
-        return {
-            "kty": self.kty,
-            "crv": self.crv,
-            "x": self.x,
-            "kid": self.kid,
-            "alg": self.alg,
-            "use": self.use,
-        }
-
-
-@dataclass(slots=True, frozen=True)
-class ManagedDispatchEnrollment:
-    scope: AgentManagedScope
-    issuer: str
-    epoch: int
-    verification_jwk: Ed25519VerificationJwk
-
-    def to_persisted_dict(self) -> dict[str, object]:
-        return {
-            "scope": self.scope.to_persisted_dict(),
-            "issuer": self.issuer,
-            "epoch": self.epoch,
-            "verification_jwk": self.verification_jwk.to_persisted_dict(),
-        }
-
-
-@dataclass(slots=True, frozen=True)
 class GatewayEnrollmentRecord:
     enrolled_at: datetime
     data_plane: ZenohDataPlaneConfig
     protocol_version: str
-    controller_actions: tuple[ControllerAction, ...] = ()
     controller_name: str | None = None
     controller_instance_id: str | None = None
     certificate_expires_at: datetime | None = None
@@ -288,7 +212,6 @@ class GatewayEnrollmentRecord:
     edge_provider: UpstreamEdgeProvider = UpstreamEdgeProvider.DIRECT
     mutual_tls_mode: MutualTlsMode = MutualTlsMode.OPTIONAL
     certificate_enrollment: CertificateEnrollmentSpec | None = None
-    managed_dispatch: ManagedDispatchEnrollment | None = None
 
     @property
     def bootstrap_pending(self) -> bool:
@@ -309,7 +232,6 @@ class GatewayEnrollmentRecord:
         payload: dict[str, object] = {
             "enrolled_at": self.enrolled_at,
             "data_plane": self.data_plane.to_persisted_dict(),
-            "controller_actions": list(self.controller_actions),
             "protocol_version": self.protocol_version,
             "controller_name": self.controller_name,
             "controller_instance_id": self.controller_instance_id,
@@ -322,8 +244,6 @@ class GatewayEnrollmentRecord:
             payload["certificate_enrollment"] = (
                 self.certificate_enrollment.to_persisted_dict()
             )
-        if self.managed_dispatch is not None:
-            payload["managed_dispatch"] = self.managed_dispatch.to_persisted_dict()
         return payload
 
 
@@ -364,9 +284,6 @@ class UpstreamStatus:
     enrolled_at: datetime | None = None
     last_status_published_at: datetime | None = None
     last_data_plane_activity_at: datetime | None = None
-    last_command_at: datetime | None = None
-    last_command_id: str | None = None
-    last_applied_controller_sequence: int | None = None
     detail: str | None = None
     last_error: str | None = None
     protocol_version: str | None = None
@@ -383,23 +300,6 @@ class UpstreamStatus:
     failed_data_plane_connection_count: int = 0
     successful_data_plane_connection_count: int = 0
     certificate_lifecycle: ManagedCertificateStatus | None = None
-
-
-@dataclass(slots=True, frozen=True)
-class GatewayInboundCommandRecord:
-    command_id: str
-    message_type: str
-    state: GatewayInboundCommandState
-    payload: dict[str, object]
-    message_id: str
-    sequence: int | None
-    dispatch_epoch: int | None
-    received_at: datetime
-    updated_at: datetime
-    job_id: str | None = None
-    response_payload: dict[str, object] | None = None
-    error_code: str | None = None
-    error_detail: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -455,21 +355,3 @@ def resolve_mutual_tls_policy(
         configured_mode=configured_mode,
         effective_mode=MutualTlsMode.REQUIRED,
     )
-
-
-def parse_controller_actions(values: object) -> tuple[ControllerAction, ...]:
-    seen: set[ControllerAction] = set()
-    ordered: list[ControllerAction] = []
-    if not isinstance(values, (list, tuple)):
-        return ()
-    for value in values:
-        if value is None:
-            continue
-        try:
-            action = ControllerAction(str(value))
-        except ValueError:
-            continue
-        if action not in seen:
-            seen.add(action)
-            ordered.append(action)
-    return tuple(ordered)

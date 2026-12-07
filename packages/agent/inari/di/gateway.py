@@ -11,20 +11,13 @@ from ..gateway.data_plane import ZenohGatewayTransport
 from ..gateway.enrollment import GatewayEnrollmentService
 from ..gateway.onboarding import ManagedOnboardingService, onboarding_record_path
 from ..gateway.repositories import GatewayRepository
-from ..gateway.state_events import GatewayStateEventProjector
 from ..gateway.sharing import DeviceSharingPolicy
-from ..device_streams import DeviceStreamService
-from ..gateway.managed_dispatch import ManagedDispatchVerifier
-from ..gateway.bridges.runtime import (
-    GatewayCommandDispatcher,
-    GatewayRuntimeEventForwarder,
-)
+from ..gateway.bridges.runtime import GatewayRuntimeEventForwarder
 from ..gateway.service import GatewayService, GatewaySnapshotBuilder
 from ..gateway.supervisor import GatewaySupervisor
 from ..runtime.devices.service import DeviceCatalog
 from ..runtime.jobs.service import JobService
 from ..security.certificates.crypto import ManagedCertificateCryptoService
-from ..security.dispatch_keys import DispatchEncryptionKeyService
 from ..security.certificates.lifecycle import ManagedCertificateLifecycleManager
 from ..security.certificates.providers import ClientCertificateProvider
 from ..security.certificates.store import CertificateLifecycleService
@@ -48,16 +41,8 @@ class GatewayStack:
 class GatewayProvider(Provider):
     scope = Scope.APP
 
-    gateway_command_dispatcher = provide(GatewayCommandDispatcher)
     gateway_runtime_event_forwarder = provide(GatewayRuntimeEventForwarder)
     device_sharing_policy = provide(DeviceSharingPolicy)
-
-    @provide
-    def managed_dispatch_verifier(
-        self,
-        secret_store: ProtectedSecretStore,
-    ) -> ManagedDispatchVerifier:
-        return ManagedDispatchVerifier(DispatchEncryptionKeyService(secret_store))
 
     @provide
     def zenoh_gateway_transport(
@@ -85,10 +70,8 @@ class GatewayProvider(Provider):
         upstream_auth_provider: UpstreamAuthProvider,
         certificate_provider: ClientCertificateProvider,
         certificate_crypto_service: ManagedCertificateCryptoService,
-        gateway_command_dispatcher: GatewayCommandDispatcher,
         gateway_runtime_event_forwarder: GatewayRuntimeEventForwarder,
         zenoh_gateway_transport: ZenohGatewayTransport,
-        device_stream_service: DeviceStreamService,
         device_sharing_policy: DeviceSharingPolicy,
     ) -> GatewayStack:
         snapshot_builder = GatewaySnapshotBuilder(
@@ -127,13 +110,7 @@ class GatewayProvider(Provider):
             certificate_lifecycle_manager=certificate_lifecycle_manager,
             snapshot_provider=snapshot_builder.build_snapshot,
             gateway_repository=gateway_repository,
-            command_dispatcher=gateway_command_dispatcher,
             sharing_policy=device_sharing_policy,
-            state_event_projector=GatewayStateEventProjector(
-                store=gateway_repository.store,
-                signing_keys=enrollment_service.state_signing_keys,
-                agent_boot_id=device_stream_service.agent_boot_id,
-            ),
             data_plane_transport=zenoh_gateway_transport,
         )
         gateway_service = GatewayService(

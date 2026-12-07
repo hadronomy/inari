@@ -137,64 +137,6 @@ Index(
     job_events_table.c.sequence.desc(),
 )
 
-gateway_inbound_commands_table = Table(
-    "gateway_inbound_commands",
-    metadata,
-    Column("command_id", String, primary_key=True),
-    Column("message_id", String, nullable=False),
-    Column("sequence", Integer),
-    Column("dispatch_epoch", Integer),
-    Column("message_type", String, nullable=False),
-    Column("state", String, nullable=False),
-    Column("payload_json", Text, nullable=False),
-    Column("response_json", Text),
-    Column("error_code", String),
-    Column("error_detail", Text),
-    Column("job_id", String),
-    Column("received_at", String, nullable=False),
-    Column("updated_at", String, nullable=False),
-)
-Index(
-    "idx_gateway_inbound_job_id",
-    gateway_inbound_commands_table.c.job_id,
-    gateway_inbound_commands_table.c.updated_at.desc(),
-)
-Index(
-    "idx_gateway_inbound_sequence",
-    gateway_inbound_commands_table.c.sequence,
-    unique=True,
-    sqlite_where=gateway_inbound_commands_table.c.sequence.is_not(None),
-)
-Index(
-    "uq_gateway_inbound_dispatch_epoch_sequence",
-    gateway_inbound_commands_table.c.dispatch_epoch,
-    gateway_inbound_commands_table.c.sequence,
-    unique=True,
-    sqlite_where=gateway_inbound_commands_table.c.dispatch_epoch.is_not(None),
-)
-Index(
-    "idx_gateway_inbound_managed_work",
-    func.json_extract(
-        gateway_inbound_commands_table.c.payload_json, "$.payload.managed_work_id"
-    ),
-    sqlite_where=gateway_inbound_commands_table.c.message_type
-    == "controller.command.dispatch_device_work",
-)
-
-gateway_managed_dispatch_state_table = Table(
-    "gateway_managed_dispatch_state",
-    metadata,
-    Column("id", Integer, primary_key=True),
-    Column("dispatch_epoch", Integer, nullable=False),
-    Column("last_sequence", Integer, nullable=False),
-    Column("updated_at", String, nullable=False),
-    CheckConstraint("id = 1", name="ck_gateway_managed_dispatch_state_singleton"),
-    CheckConstraint(
-        "dispatch_epoch > 0 AND last_sequence >= 0",
-        name="ck_gateway_managed_dispatch_state_position",
-    ),
-)
-
 gateway_outbox_table = Table(
     "gateway_outbox",
     metadata,
@@ -204,7 +146,6 @@ gateway_outbox_table = Table(
     Column("payload_json", Text, nullable=False),
     Column("correlation_id", String),
     Column("dedupe_key", String),
-    Column("recipient_scope", Text),
     Column("created_at", String, nullable=False),
     Column("updated_at", String, nullable=False),
     Column("sent_at", String),
@@ -220,17 +161,6 @@ Index(
     "idx_gateway_outbox_state_created_at",
     gateway_outbox_table.c.state,
     gateway_outbox_table.c.created_at,
-)
-
-gateway_print_job_cursors_table = Table(
-    "gateway_print_job_cursors",
-    metadata,
-    Column("recipient_scope", Text, primary_key=True),
-    Column("last_sequence", Integer, nullable=False),
-    CheckConstraint(
-        "last_sequence BETWEEN 0 AND 9007199254740991",
-        name="ck_gateway_print_job_cursor_sequence",
-    ),
 )
 
 public_print_jobs_table = Table(
@@ -2190,7 +2120,6 @@ MANAGED_TABLE_NAMES = frozenset(
         jobs_table.name,
         job_attempts_table.name,
         job_events_table.name,
-        gateway_inbound_commands_table.name,
         gateway_outbox_table.name,
         public_print_jobs_table.name,
         device_work_admissions_table.name,

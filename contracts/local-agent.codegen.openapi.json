@@ -1584,22 +1584,6 @@
             "title": "Failed Status Publication Count",
             "type": "integer"
           },
-          "last_applied_controller_sequence": {
-            "nullable": true,
-            "title": "Last Applied Controller Sequence",
-            "type": "integer"
-          },
-          "last_command_at": {
-            "format": "date-time",
-            "nullable": true,
-            "title": "Last Command At",
-            "type": "string"
-          },
-          "last_command_id": {
-            "nullable": true,
-            "title": "Last Command Id",
-            "type": "string"
-          },
           "last_data_plane_activity_at": {
             "format": "date-time",
             "nullable": true,

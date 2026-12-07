@@ -14,7 +14,6 @@ from inari.gateway.onboarding import OnboardingRecord
 from inari.gateway.data_plane.base import GatewayDataPlaneTransport
 from inari.gateway.enrollment import GatewayEnrollmentService
 from inari.gateway.models import (
-    ControllerAction,
     GatewayEnrollmentRecord,
     ManagedCertificateState,
     ManagedCertificateStatus,
@@ -28,15 +27,10 @@ from inari.gateway.models import (
 from inari.gateway.protocol import (
     AgentRuntimeEventMessage,
     AgentStatusSnapshotMessage,
-    ControllerCancelJobMessage,
     GatewaySnapshotPayload,
 )
 from inari.gateway.repositories import GatewayRepository
-from inari.gateway.state_events import GatewayStateEventProjector
-from inari.gateway.bridges.runtime import (
-    GatewayCommandDispatcher,
-    GatewayRuntimeEventForwarder,
-)
+from inari.gateway.bridges.runtime import GatewayRuntimeEventForwarder
 from inari.runtime.events import EventHub
 from inari.runtime.models import (
     JobEventRecord,
@@ -46,8 +40,6 @@ from inari.runtime.models import (
 )
 from inari.runtime.store import RuntimeStore
 from inari.security.models import GatewayMode
-from inari.security.secrets import MemorySecretStore
-from inari.security.state_keys import AgentStateSigningKeyService
 from inari.core.version import API_VERSION, GATEWAY_PROTOCOL_VERSION
 from inari.security.certificates.lifecycle import ManagedCertificateLifecycleManager
 from tests.factories import StaticCertificateLifecycle, managed_certificate
@@ -73,15 +65,6 @@ async def test_connector_stays_disconnected_without_enrollment(tmp_path: Path) -
         snapshot_provider=_snapshot_provider,
         sharing_policy=DeviceSharingPolicy(AgentSettings()),
         gateway_repository=GatewayRepository(store),
-        state_event_projector=GatewayStateEventProjector(
-            store=store,
-            signing_keys=AgentStateSigningKeyService(MemorySecretStore()),
-            agent_boot_id="boot_test",
-        ),
-        command_dispatcher=cast(
-            GatewayCommandDispatcher,
-            FakeCommandDispatcher(),
-        ),
         data_plane_transport=cast(
             GatewayDataPlaneTransport,
             FakeDataPlaneTransport(),
@@ -120,15 +103,6 @@ async def test_connector_marks_online_after_successful_status_sync(
         snapshot_provider=_snapshot_provider,
         sharing_policy=DeviceSharingPolicy(AgentSettings()),
         gateway_repository=GatewayRepository(store),
-        state_event_projector=GatewayStateEventProjector(
-            store=store,
-            signing_keys=AgentStateSigningKeyService(MemorySecretStore()),
-            agent_boot_id="boot_test",
-        ),
-        command_dispatcher=cast(
-            GatewayCommandDispatcher,
-            FakeCommandDispatcher(),
-        ),
         data_plane_transport=cast(GatewayDataPlaneTransport, transport),
     )
 
@@ -141,7 +115,7 @@ async def test_connector_marks_online_after_successful_status_sync(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("operation", ["status", "listen", "outbox", "command"])
+@pytest.mark.parametrize("operation", ["status", "listen", "outbox"])
 @pytest.mark.parametrize(
     "failure", ["Rejected root pin", "Rejected certificate identity"]
 )
@@ -164,7 +138,6 @@ async def test_connector_closes_transport_before_work_when_certificate_is_reject
             state=ManagedCertificateState.REBOOTSTRAP_REQUIRED, detail=failure
         ),
     )
-    dispatcher = FakeCommandDispatcher()
     transport = FakeDataPlaneTransport()
     enrollment = _enrollment_record()
     connector = GatewayConnector(
@@ -178,32 +151,18 @@ async def test_connector_closes_transport_before_work_when_certificate_is_reject
         snapshot_provider=_snapshot_provider,
         sharing_policy=DeviceSharingPolicy(AgentSettings()),
         gateway_repository=repository,
-        state_event_projector=GatewayStateEventProjector(
-            store=store,
-            signing_keys=AgentStateSigningKeyService(MemorySecretStore()),
-            agent_boot_id="boot_test",
-        ),
-        command_dispatcher=cast(GatewayCommandDispatcher, dispatcher),
         data_plane_transport=cast(GatewayDataPlaneTransport, transport),
     )
     if operation == "status":
         await connector.sync_once()
     elif operation == "listen":
         await connector.listen_once()
-    elif operation == "outbox":
-        await connector.flush_outbox_once()
     else:
-        await connector._handle_command(
-            ControllerCancelJobMessage(
-                message_id="cancel", command_id="cancel", sequence=1, job_id="job"
-            ),
-            session_enrollment=enrollment,
-        )
+        await connector.flush_outbox_once()
     assert transport.closed
     assert transport.connections == 0
     assert not transport.status_messages
     assert not transport.publications
-    assert dispatcher.cancel_calls == 0
     assert len(repository.list_pending_outbox()) == 1
     assert connector.current_status().state is UpstreamConnectionState.DISCONNECTED
     assert connector.current_status().last_error == failure
@@ -266,50 +225,23 @@ async def test_runtime_event_forwarder_enqueues_runtime_event_messages(
                 payload={"device_id": "dev_private"},
             )
         )
-        repository.record_inbound_command(
-            command_id="command_audit",
-            message_id="message_audit",
-            sequence=1,
-            message_type="controller.command.execute_device_command",
-            payload={},
-        )
-        repository.mark_inbound_accepted(
-            "command_audit",
-            job_id="job_accepted",
-            response_payload={"type": "agent.command.accepted"},
-        )
-        await event_hub.publish(
-            JobEventRecord(
-                sequence=9,
-                resource_id="job_accepted",
-                event_type=RuntimeEventKind.JOB_SUCCEEDED,
-                occurred_at=utc_now(),
-                payload={"device_id": "dev_private"},
-            )
-        )
         await asyncio.sleep(0)
     finally:
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
 
     outbox = repository.list_pending_outbox()
-    assert len(outbox) == 3
+    assert len(outbox) == 2
     assert all(record.message_type == "agent.runtime.event" for record in outbox)
     assert {
         AgentRuntimeEventMessage.model_validate(record.payload).event.resource_id
         for record in outbox
-    } == {
-        "job_123",
-        "dev_shared",
-        "job_accepted",
-    }
+    } == {"job_123", "dev_shared"}
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("withdraw", [False, True])
-async def test_outbox_rechecks_sharing_without_discarding_controller_audit(
-    tmp_path: Path, withdraw: bool
-) -> None:
+async def test_outbox_rechecks_device_sharing(tmp_path: Path, withdraw: bool) -> None:
     store = RuntimeStore(_database_path(tmp_path))
     DatabaseMigrator(store.database_path).ensure_current()
     repository = GatewayRepository(store)
@@ -328,22 +260,11 @@ async def test_outbox_rechecks_sharing_without_discarding_controller_audit(
         ).model_dump_json(),
         encoding="utf-8",
     )
-    repository.record_inbound_command(
-        command_id="command_audit",
-        message_id="message_audit",
-        sequence=1,
-        message_type="controller.command.execute_device_command",
-        payload={},
-    )
-    repository.mark_inbound_accepted(
-        "command_audit", job_id="job_accepted", response_payload={}
-    )
     for message_id, resource_kind, resource_id, device_id in (
         ("private_device", "device", "dev_private", "dev_private"),
         ("shared_device", "device", "dev_shared", "dev_shared"),
         ("private_job", "job", "job_private", "dev_private"),
         ("shared_job", "job", "job_shared", "dev_shared"),
-        ("accepted_job", "job", "job_accepted", "dev_private"),
     ):
         message = AgentRuntimeEventMessage.model_validate(
             {
@@ -383,25 +304,16 @@ async def test_outbox_rechecks_sharing_without_discarding_controller_audit(
         snapshot_provider=_snapshot_provider,
         sharing_policy=DeviceSharingPolicy(settings),
         gateway_repository=repository,
-        state_event_projector=GatewayStateEventProjector(
-            store=store,
-            signing_keys=AgentStateSigningKeyService(MemorySecretStore()),
-            agent_boot_id="boot_test",
-        ),
-        command_dispatcher=cast(GatewayCommandDispatcher, FakeCommandDispatcher()),
         data_plane_transport=cast(GatewayDataPlaneTransport, transport),
     )
     await connector.flush_outbox_once()
-    expected = {"accepted_job"}
-    if not withdraw:
-        expected.update(("shared_device", "shared_job"))
+    expected = set() if withdraw else {"shared_device", "shared_job"}
     assert {message.message_id for message in transport.publications} == expected
     assert repository.list_pending_outbox() == ()
     for message_id in {"private_device", "private_job"} | (
         {"shared_device", "shared_job"} if withdraw else set()
     ):
         assert repository.get_outbox(message_id) is None
-    assert repository.get_inbound_command("command_audit") is not None
 
 
 class FakeEnrollmentService:
@@ -420,17 +332,6 @@ class FakeEnrollmentService:
         self.invalidations += 1
 
 
-class FakeCommandDispatcher:
-    def __init__(self) -> None:
-        self.cancel_calls = 0
-
-    async def handle_execute_device_command(self, message, *, enrollment) -> None:
-        return None
-
-    async def handle_cancel_job(self, message, *, enrollment) -> None:
-        self.cancel_calls += 1
-
-
 class FakeDataPlaneTransport:
     def __init__(self) -> None:
         self.status_messages = []
@@ -438,15 +339,8 @@ class FakeDataPlaneTransport:
         self.closed = False
         self.connections = 0
 
-    async def run_forever(
-        self,
-        *,
-        enrollment,
-        last_applied_controller_sequence,
-        on_connected,
-        on_command,
-    ) -> None:
-        del enrollment, last_applied_controller_sequence, on_command
+    async def run_forever(self, *, enrollment, on_connected) -> None:
+        del enrollment
         self.connections += 1
         await on_connected()
         return None
@@ -503,8 +397,6 @@ def _snapshot_provider() -> GatewaySnapshotPayload:
                 },
             },
             "capabilities": {
-                "supported_device_commands": ["cut_paper"],
-                "supported_controller_actions": ["jobs:cancel", "events:read"],
                 "features": ["status_publication", "zenoh_data_plane"],
                 "transport": "https+zenoh",
                 "client_certificate_present": False,
@@ -516,7 +408,6 @@ def _snapshot_provider() -> GatewaySnapshotPayload:
 
 def _enrollment_record(
     *,
-    controller_actions: tuple[ControllerAction, ...] = (),
     controller_name: str | None = None,
     controller_instance_id: str | None = None,
 ) -> GatewayEnrollmentRecord:
@@ -531,7 +422,6 @@ def _enrollment_record(
             auth_kind=ZenohDataPlaneAuthKind.MTLS,
             close_link_on_expiration=True,
         ),
-        controller_actions=controller_actions,
         protocol_version=GATEWAY_PROTOCOL_VERSION,
         controller_name=controller_name,
         controller_instance_id=controller_instance_id,
