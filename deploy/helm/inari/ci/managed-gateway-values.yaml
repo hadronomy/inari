@@ -6,12 +6,6 @@ managedGateway:
     mode: step_ca
     stepCa:
       rootFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  dispatch:
-    enabled: true
-  payloadProtection:
-    caCertificateSecret:
-      name: inari-openbao-ca
-      key: ca.crt
 
 zenoh:
   enabled: true

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use zenoh::key_expr::OwnedKeyExpr;
 
-use super::{RouterPolicyConfig, valid_openbao_name};
+use super::RouterPolicyConfig;
 use crate::error::ConfigError;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,13 +16,10 @@ pub struct ManagedGatewayConfig {
     pub controller_name: Option<String>,
     pub controller_instance_id: String,
     pub supported_protocol_versions: Vec<ProtocolVersion>,
-    pub controller_actions: Vec<String>,
     pub onboarding: ManagedGatewayOnboardingConfig,
     pub data_plane: ManagedGatewayDataPlaneConfig,
     pub router_policy: RouterPolicyConfig,
     pub certificate: ManagedGatewayCertificateConfig,
-    pub dispatch: ManagedGatewayDispatchConfig,
-    pub payload_protection: ManagedGatewayPayloadProtectionConfig,
 }
 
 impl Default for ManagedGatewayConfig {
@@ -32,22 +29,10 @@ impl Default for ManagedGatewayConfig {
             controller_name: Some("Inari Controller".into()),
             controller_instance_id: "inari-server".into(),
             supported_protocol_versions: vec![ProtocolVersion::current()],
-            controller_actions: [
-                "system:read",
-                "devices:read",
-                "events:read",
-                "jobs:cancel",
-                "commands:execute",
-                "managed_work:dispatch",
-            ]
-            .map(String::from)
-            .to_vec(),
             onboarding: ManagedGatewayOnboardingConfig::default(),
             data_plane: ManagedGatewayDataPlaneConfig::default(),
             router_policy: RouterPolicyConfig::default(),
             certificate: ManagedGatewayCertificateConfig::default(),
-            dispatch: ManagedGatewayDispatchConfig::default(),
-            payload_protection: ManagedGatewayPayloadProtectionConfig::default(),
         }
     }
 }
@@ -169,133 +154,7 @@ impl ManagedGatewayConfig {
                 ));
             }
         }
-        if self.dispatch.enabled {
-            if self
-                .dispatch
-                .signing_key_id
-                .as_deref()
-                .is_none_or(str::is_empty)
-                || self.dispatch.signing_key_file.is_none()
-                || self.dispatch.epoch == 0
-            {
-                return Err(ConfigError::invalid(
-                    "managed_gateway.dispatch requires a signing_key_id, signing_key_file, and non-zero epoch.",
-                ));
-            }
-            if !self
-                .controller_actions
-                .iter()
-                .any(|action| action == "managed_work:dispatch")
-            {
-                return Err(ConfigError::invalid(
-                    "managed_gateway.dispatch requires the managed_work:dispatch Controller action.",
-                ));
-            }
-            if !(Duration::from_secs(10)..=Duration::from_secs(5 * 60))
-                .contains(&self.dispatch.envelope_ttl)
-            {
-                return Err(ConfigError::invalid(
-                    "managed_gateway.dispatch.envelope_ttl must be between 10 seconds and 5 minutes.",
-                ));
-            }
-            if !self.payload_protection.enabled {
-                return Err(ConfigError::invalid(
-                    "managed_gateway.dispatch requires managed_gateway.payload_protection.",
-                ));
-            }
-        }
-        if self.payload_protection.enabled {
-            for value in
-                [&self.payload_protection.transit_mount, &self.payload_protection.transit_key_name]
-            {
-                if !valid_openbao_name(value) {
-                    return Err(ConfigError::invalid(
-                        "managed_gateway.payload_protection Transit names need 1 to 128 ASCII letters, digits, hyphens, or underscores.",
-                    ));
-                }
-            }
-        }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod payload_tests {
-    use super::{ManagedGatewayConfig, ManagedGatewayPayloadProtectionConfig};
-
-    fn config() -> ManagedGatewayConfig {
-        let mut config = ManagedGatewayConfig {
-            enabled: true,
-            router_policy: super::super::RouterPolicyConfig::test_config(),
-            payload_protection: ManagedGatewayPayloadProtectionConfig {
-                enabled: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        config.data_plane.connect_endpoints = vec!["tls/router.example:7447".into()];
-        config
-    }
-
-    #[test]
-    fn payload_protection_rejects_path_components_in_mount_names() {
-        for name in ["", "../transit", "transit/key", "%2f", "transit\n"] {
-            let mut config = config();
-            config.payload_protection.transit_mount = name.into();
-            assert!(config.validate().is_err());
-        }
-    }
-
-    #[test]
-    fn managed_dispatch_requires_payload_protection() {
-        let mut config = config();
-        config.dispatch.enabled = true;
-        config.dispatch.signing_key_id = Some("signing-key".into());
-        config.dispatch.signing_key_file = Some("signing-key.pem".into());
-        assert!(config.validate().is_ok());
-        config.payload_protection.enabled = false;
-        assert!(config.validate().is_err());
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ManagedGatewayPayloadProtectionConfig {
-    pub enabled: bool,
-    pub transit_mount: String,
-    pub transit_key_name: String,
-}
-
-impl Default for ManagedGatewayPayloadProtectionConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            transit_mount: "transit".into(),
-            transit_key_name: "inari-managed-payload".into(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ManagedGatewayDispatchConfig {
-    pub enabled: bool,
-    pub epoch: u64,
-    pub signing_key_id: Option<String>,
-    pub signing_key_file: Option<PathBuf>,
-    #[serde(with = "humantime_serde")]
-    pub envelope_ttl: Duration,
-}
-
-impl Default for ManagedGatewayDispatchConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            epoch: 1,
-            signing_key_id: None,
-            signing_key_file: None,
-            envelope_ttl: Duration::from_secs(2 * 60),
-        }
     }
 }
 

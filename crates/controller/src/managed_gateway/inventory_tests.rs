@@ -49,7 +49,13 @@ async fn publication_count(pool: &PgPool) -> i64 {
 #[ignore = "requires a fresh INARI_TEST_DATABASE_URL database"]
 async fn device_inventory_is_scoped_ordered_and_atomic() {
     let (pool, database) = test_database().await;
-    let before_projection = u32::try_from(Migrator::migrations().len() - 1).unwrap();
+    let before_projection = u32::try_from(
+        Migrator::migrations()
+            .iter()
+            .position(|migration| migration.name() == "m20261005_223036_project_device_inventory")
+            .unwrap(),
+    )
+    .unwrap();
     Migrator::up(&database, Some(before_projection))
         .await
         .unwrap();
@@ -62,19 +68,7 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
          INSERT INTO devices (device_id, agent_id, site_id, kind, display_name, state, transport,
              hardware_fingerprint, capabilities, first_seen_at, last_seen_at)
          VALUES ('dev_legacy', 'agt_legacy', 'site_keys', 'printer', 'Legacy queue', 'online',
-             'spooler', 'unverified fingerprint', '[]', now(), now());
-         INSERT INTO managed_work_preflights (preflight_id, request, dispatch_key_id,
-             capability_digest, work_expires_at, idempotency_expires_at, submit_before, created_at)
-         VALUES ('preflight_legacy', '{}', 'legacy_key', 'legacy', now(), now(), now(), now());
-         INSERT INTO managed_work (managed_work_id, preflight_id, organization_id,
-             database_name, company_id, site_id, agent_id, device_id, print_intent_id,
-             operation, media_type, state, binding_claim, payload_fingerprint,
-             request_fingerprint, payload_bytes, message_key, expires_at,
-             idempotency_expires_at, admitted_at, updated_at, idempotency_key)
-         VALUES ('work_legacy', 'preflight_legacy', 'org_keys', 'odoo', '1', 'site_keys',
-             'agt_legacy', 'dev_legacy', 'intent_legacy', 'report_pdf', 'application/pdf',
-             'expired', '{}', decode(repeat('aa', 32), 'hex'), decode(repeat('bb', 32), 'hex'),
-             1, 'message_legacy', now(), now(), now(), now(), 'idempotency_legacy');"
+             'spooler', 'unverified fingerprint', '[]', now(), now());"
     ).execute(&pool).await.unwrap();
     Migrator::up(&database, None)
         .await
@@ -84,19 +78,12 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
         .await
         .unwrap();
     assert_eq!(projected, 0);
-    let historical_device: String = sqlx::query_scalar(
-        "SELECT device_id FROM managed_work WHERE managed_work_id = 'work_legacy'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(historical_device, "dev_legacy");
 
     let repository = GatewayRepository::new(database);
     let first_time = Utc::now().trunc_subsecs(6);
     let identity = "a".repeat(64);
     let original = inventory(first_time, vec![item("dev_queue", &identity)]);
-    let first_agent = enrollment("agt_inventory", jwk(20, false), jwk(21, true));
+    let first_agent = enrollment("agt_inventory", jwk(20));
     let first_code = live_invitation(&repository).await;
     repository
         .enroll_agent(&first_code, first_agent.clone(), &original, LIMIT, || Ok(()))
@@ -119,9 +106,9 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
     sqlx::raw_sql("INSERT INTO organizations (organization_id, name) VALUES ('org_peer', 'Peer');
         INSERT INTO sites (site_id, organization_id, name) VALUES ('site_peer', 'org_peer', 'Peer');
         INSERT INTO agents (agent_id, organization_id, site_id, key_id, jwk_thumbprint,
-            public_jwk, namespace, protocol_version, controller_actions, enrolled_at, last_enrolled_at)
+            public_jwk, namespace, protocol_version, enrolled_at, last_enrolled_at)
         VALUES ('agt_peer', 'org_peer', 'site_peer', 'peer_key', 'peer', '{}',
-            'peer_namespace', '1.0', '[]', now(), now());
+            'peer_namespace', '1.0', now(), now());
         INSERT INTO devices (device_id, agent_id, site_id, kind, device_class, display_name, state,
             transport, identity_digest, capabilities, first_seen_at, last_seen_at)
         VALUES ('dev_peer', 'agt_peer', 'site_peer', 'printer', 'physical', 'Peer printer', 'online',
@@ -263,7 +250,7 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
         "inventory_new"
     );
 
-    let second_agent = enrollment("agt_inventory_two", jwk(22, false), jwk(23, true));
+    let second_agent = enrollment("agt_inventory_two", jwk(22));
     let second_code = live_invitation(&repository).await;
     repository
         .enroll_agent(&second_code, second_agent.clone(), &original, LIMIT, || Ok(()))
@@ -297,11 +284,6 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
             .device_count,
         2
     );
-    let target = repository
-        .managed_work_target("org_keys", "site_keys", second_agent.agent_id.as_str(), "dev_queue")
-        .await
-        .unwrap();
-    assert_eq!(target.agent_id, second_agent.agent_id);
 
     for (index, invalid) in [
         vec![item("dev_queue", &"b".repeat(64))],
@@ -433,7 +415,7 @@ async fn device_inventory_is_scoped_ordered_and_atomic() {
         )
         .await
         .unwrap();
-    let mut rotated = enrollment("agt_inventory", jwk(24, false), jwk(25, true));
+    let mut rotated = enrollment("agt_inventory", jwk(24));
     rotated.site_id = "site_other".parse().unwrap();
     rotated.namespace = "inari/org_keys/site_other/agt_inventory".into();
     let new_scope_snapshot =

@@ -5,13 +5,11 @@ use sea_orm::{
     QuerySelect, TransactionTrait, TryInsertResult,
 };
 
-use super::entity::value::{
-    CommandState, InvitationState, PublicationType, StoredPublication, StoredSnapshot,
-};
-use super::entity::{agent, command, invitation, publication};
+use super::entity::value::{InvitationState, PublicationType, StoredPublication, StoredSnapshot};
+use super::entity::{agent, invitation, publication};
 use super::{
-    CommandContent, GatewayRepository, PersistedAgentStatus, PersistedPublication, require_agent,
-    stored_time, utc_time,
+    GatewayRepository, PersistedAgentStatus, PersistedPublication, require_agent, stored_time,
+    utc_time,
 };
 use crate::audit::{AuditAction, AuditEventDraft, AuditOutcome, AuditResource};
 use crate::identity::ActorId;
@@ -112,13 +110,6 @@ impl GatewayRepository {
             transaction.commit().await?;
             return Ok(());
         }
-        super::state_observations::reconcile_state_observation(
-            &transaction,
-            agent_id,
-            message,
-            now,
-        )
-        .await?;
         if let (Some(snapshot), Some(inventory), Some(model)) =
             (message.snapshot(), inventory, bound_invitation)
             && model.enrolled_at == Some(current_agent.last_enrolled_at)
@@ -140,35 +131,6 @@ impl GatewayRepository {
             }
             update.latest_snapshot = Set(Some(StoredSnapshot(snapshot.clone())));
             update.update(&transaction).await?;
-        }
-        if let Some(command_id) = message.command_id() {
-            let state = match message {
-                AgentPublication::CommandAccepted { .. } => Some(CommandState::Accepted),
-                AgentPublication::CommandRejected { .. } => Some(CommandState::Rejected),
-                AgentPublication::RuntimeEvent { .. }
-                | AgentPublication::StatusSnapshot { .. }
-                | AgentPublication::Error { .. } => None,
-            };
-            // Managed Work needs signed Agent State before a receipt can stop dispatch.
-            if let Some(state) = state
-                && let Some(dispatch) = command::Entity::find_by_id(command_id)
-                    .filter(command::COLUMN.agent_id.eq(agent_id))
-                    .one(&transaction)
-                    .await?
-                && matches!(dispatch.command.0, CommandContent::Inline(_))
-            {
-                command::Entity::update_many()
-                    .col_expr(command::COLUMN.state, Expr::value(state))
-                    .col_expr(command::COLUMN.updated_at, Expr::value(stored_time(now)))
-                    .filter(command::COLUMN.agent_id.eq(agent_id))
-                    .filter(
-                        command::COLUMN
-                            .command_id
-                            .eq(command_id),
-                    )
-                    .exec(&transaction)
-                    .await?;
-            }
         }
         transaction.commit().await?;
         Ok(())

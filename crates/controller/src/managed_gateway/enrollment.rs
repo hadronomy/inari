@@ -4,14 +4,11 @@ use std::str::FromStr;
 use controller_domain::certificate::CertificateRequest;
 use controller_domain::onboarding::InvitationCode;
 use controller_domain::protocol::{
-    AgentId, AgentManagedScope, CertificateProvisioning, CertificateTrust, ControllerInfo,
-    DataPlane, DataPlaneAuth, DataPlaneAuthKind, DataPlaneKind, DataPlaneTls,
-    EnrollmentPermissions, EnrollmentRequest, EnrollmentResponse, ProtocolVersion, Serialization,
-    SessionMode, StepCaEnrollment,
+    AgentId, CertificateProvisioning, CertificateTrust, ControllerInfo, DataPlane, DataPlaneAuth,
+    DataPlaneAuthKind, DataPlaneKind, DataPlaneTls, EnrollmentRequest, EnrollmentResponse,
+    ProtocolVersion, Serialization, SessionMode, StepCaEnrollment,
 };
-use controller_domain::security::{
-    validate_dispatch_key, validate_identity, validate_state_signing_key,
-};
+use controller_domain::security::validate_identity;
 use controller_domain::{
     AgentEnrollmentRecord, GatewayError, GatewayResult, InvitationAttemptLimit, PreparedEnrollment,
 };
@@ -37,8 +34,6 @@ impl ManagedGatewayController {
             &request.public_jwk,
             &request.csr_pem,
         )?;
-        validate_dispatch_key(&request.dispatch_key)?;
-        validate_state_signing_key(&request.state_signing_jwk, &identity.public_key)?;
 
         let selected_protocol_version = self.select_protocol_version(&request)?;
         let namespace = self.namespace_for_agent(request.agent_id.as_str())?;
@@ -56,15 +51,8 @@ impl ManagedGatewayController {
             key_id: request.key_id.clone(),
             jwk_thumbprint: identity.jwk_thumbprint,
             public_jwk: request.public_jwk.clone(),
-            dispatch_key: request.dispatch_key.clone(),
-            state_signing_jwk: request.state_signing_jwk.clone(),
             namespace: namespace.clone(),
             protocol_version: selected_protocol_version.clone(),
-            controller_actions: self
-                .inner
-                .config
-                .controller_actions
-                .clone(),
             csr_fingerprint: identity.csr_fingerprint,
         };
         let onboarding = &self.inner.config.onboarding;
@@ -100,13 +88,6 @@ impl ManagedGatewayController {
                     .controller_instance_id
                     .clone(),
             },
-            permissions: EnrollmentPermissions {
-                controller_actions: self
-                    .inner
-                    .config
-                    .controller_actions
-                    .clone(),
-            },
             data_plane: DataPlane {
                 kind: DataPlaneKind::Zenoh,
                 session_mode: SessionMode::Client,
@@ -123,23 +104,6 @@ impl ManagedGatewayController {
                 },
             },
             certificate,
-            managed_dispatch: self
-                .inner
-                .security
-                .as_ref()
-                .map(|security| {
-                    security
-                        .dispatch_signer
-                        .enrollment(AgentManagedScope {
-                            organization_id: self.inner.organization.id.clone(),
-                            site_id: self
-                                .inner
-                                .organization
-                                .default_site_id
-                                .clone(),
-                            agent_id: request.agent_id.clone(),
-                        })
-                }),
             enrolled_at,
         })
     }

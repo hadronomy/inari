@@ -5,24 +5,19 @@ use jsonwebtoken::jwk::{Jwk, ThumbprintHash};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseTransaction, EntityTrait,
-    PaginatorTrait, QueryFilter, QuerySelect, TransactionTrait,
+    PaginatorTrait, QueryFilter, QuerySelect, SqlErr, TransactionTrait,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use super::entity::value::{
-    AgentKeyPurpose, InvitationState, StoredActions, StoredDispatchEncryptionKey, StoredJwk,
-    StoredSnapshot,
-};
+use super::entity::value::{AgentKeyPurpose, InvitationState, StoredJwk, StoredSnapshot};
 use super::entity::{agent, agent_verification_key, device, invitation, invitation_attempt};
 use super::{AgentEnrollmentRecord, GatewayRepository, PreparedEnrollment, stored_time, utc_time};
 use crate::audit::{AuditAction, AuditEventDraft, AuditOutcome, AuditResource};
 use crate::identity::ActorId;
 use crate::onboarding::InvitationCode;
-use crate::protocol::{
-    DispatchEncryptionKey, GatewaySnapshot, OrganizationId, ProtocolVersion, SiteId,
-};
+use crate::protocol::{GatewaySnapshot, OrganizationId, ProtocolVersion, SiteId};
 use crate::{GatewayError, GatewayResult};
 
 /// Throttles wrong invitation secrets. More than `max_failures` within `window`
@@ -195,13 +190,10 @@ fn enrollment_fingerprint(enrollment: &AgentEnrollmentRecord) -> GatewayResult<[
         key_id: &'a str,
         csr_fingerprint: &'a str,
         transport_key_thumbprint: &'a str,
-        state_key_thumbprint: String,
-        dispatch_key: &'a DispatchEncryptionKey,
         organization_id: &'a OrganizationId,
         site_id: &'a SiteId,
         protocol_version: &'a ProtocolVersion,
         namespace: &'a str,
-        controller_actions: &'a [String],
     }
 
     let facts = Facts {
@@ -209,15 +201,10 @@ fn enrollment_fingerprint(enrollment: &AgentEnrollmentRecord) -> GatewayResult<[
         key_id: &enrollment.key_id,
         csr_fingerprint: &enrollment.csr_fingerprint,
         transport_key_thumbprint: &enrollment.jwk_thumbprint,
-        state_key_thumbprint: enrollment
-            .state_signing_jwk
-            .thumbprint(ThumbprintHash::SHA256),
-        dispatch_key: &enrollment.dispatch_key,
         organization_id: &enrollment.organization_id,
         site_id: &enrollment.site_id,
         protocol_version: &enrollment.protocol_version,
         namespace: &enrollment.namespace,
-        controller_actions: &enrollment.controller_actions,
     };
     Ok(Sha256::digest(serde_json_canonicalizer::to_vec(&facts)?).into())
 }
@@ -287,13 +274,11 @@ async fn persist_enrollment(
         key_id: Set(enrollment.key_id.clone()),
         jwk_thumbprint: Set(enrollment.jwk_thumbprint),
         public_jwk: Set(StoredJwk(enrollment.public_jwk.clone())),
-        dispatch_key: Set(Some(StoredDispatchEncryptionKey(enrollment.dispatch_key))),
         namespace: Set(enrollment.namespace),
         protocol_version: Set(enrollment
             .protocol_version
             .as_str()
             .to_owned()),
-        controller_actions: Set(StoredActions(enrollment.controller_actions)),
         enrolled_at: Set(enrolled_at),
         last_enrolled_at: Set(enrolled_at),
     })
@@ -304,15 +289,21 @@ async fn persist_enrollment(
             .update_column(agent::COLUMN.key_id)
             .update_column(agent::COLUMN.jwk_thumbprint)
             .update_column(agent::COLUMN.public_jwk)
-            .update_column(agent::COLUMN.dispatch_key)
             .update_column(agent::COLUMN.namespace)
             .update_column(agent::COLUMN.protocol_version)
-            .update_column(agent::COLUMN.controller_actions)
             .update_column(agent::COLUMN.last_enrolled_at)
             .to_owned(),
     )
     .exec(transaction)
-    .await?;
+    .await
+    .map_err(|error| match error.sql_err() {
+        // The Agent ID derives from the transport key, so only a forged
+        // request reaches this: another Agent already holds the key.
+        Some(SqlErr::UniqueConstraintViolation(_)) => {
+            GatewayError::Conflict("another Agent holds this transport key".into())
+        },
+        _ => error.into(),
+    })?;
 
     device::Entity::delete_many()
         .filter(device::Column::AgentId.eq(enrollment.agent_id.as_str()))
@@ -327,19 +318,14 @@ async fn persist_enrollment(
         )
         .await?;
 
-    for (purpose, jwk) in [
-        (AgentKeyPurpose::TransportIdentity, enrollment.public_jwk),
-        (AgentKeyPurpose::AgentState, enrollment.state_signing_jwk),
-    ] {
-        register_verification_key(
-            transaction,
-            enrollment.agent_id.as_str(),
-            purpose,
-            jwk,
-            enrolled_at,
-        )
-        .await?;
-    }
+    register_verification_key(
+        transaction,
+        enrollment.agent_id.as_str(),
+        AgentKeyPurpose::TransportIdentity,
+        enrollment.public_jwk,
+        enrolled_at,
+    )
+    .await?;
 
     invitation_attempt::Entity::delete_many()
         .filter(
