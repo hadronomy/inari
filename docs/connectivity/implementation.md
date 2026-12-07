@@ -11,7 +11,10 @@ This document is not authorization to deploy, publish, or replace a live service
 
 Each stage follows **design → implement → validate → review → complete**.
 Record the interface, ownership, data access patterns, and acceptance scenarios
-before implementation. Use the [craft standard](rust-craft.md#design-the-caller-experience-first)
+before implementation. Start from the pick tables in the
+[layer crates research](../rust-layer-crates-research.md) and the
+[modern Rust research](../rust-modern-craft-research.md). A stage that changes a
+pick records the evidence in its design record. Use the [craft standard](rust-craft.md#design-the-caller-experience-first)
 to design the API from complete caller workflows.
 
 Execute validation against the implemented stage. Test small increments during
