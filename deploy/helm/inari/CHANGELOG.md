@@ -1,3 +1,13 @@
+## inari@0.3.5
+
+### Log every Controller crate at the default level
+
+The default log filter is now `controller=info`. It also shows information
+events from the Controller domain, web, and migration code, which the earlier
+`inari_server=info` filter dropped. If you override `observability.filter`, change
+`inari_server` to `controller`. The `inari-server` executable, image, and
+configuration file keep their names.
+
 ## inari@0.3.4
 
 ### Open native setup after Controller navigation
