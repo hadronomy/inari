@@ -7,7 +7,8 @@
 > [ADR-0009](adr/0009-pair-each-pos-browser-with-a-client-key.md). It changes
 > no runtime behavior.
 
-**Checked:** 2026-12-06. Sources are pinned to these revisions:
+**Checked:** 2026-12-06. The [deprecation and friction review](#deprecation-and-friction-review)
+was added on 2026-12-07. Sources are pinned to these revisions:
 
 | Source | Revision |
 | --- | --- |
@@ -36,11 +37,12 @@ Device Binding is the Agent identity. Network addresses become hints.
 | Shape | Relay URL in the Device Binding | Chrome and Edge | Firefox | Safari |
 | --- | --- | --- | --- | --- |
 | Workstation Agent | `http://127.0.0.1:<port>/` | Works. `loopback-network` permission. | Works. Firefox LNA prompt. | Blocked |
-| Shared Agent Host | `http://<private IPv4>:<port>/` or `http://<name>.local:<port>/` | Works. `local-network` permission. | Blocked | Blocked |
+| Shared Agent Host | `http://<private IPv4>:<port>/`, one for each Agent address | Works. `local-network` permission. | Blocked | Blocked |
 
 Supported POS browsers become Chrome and Edge for both shapes, and Firefox for
-the workstation shape. The runner-up, a native messaging bridge, covers the
-other cells. Add it only when a customer needs one of them.
+the workstation shape. WebTransport with certificate hashes is the first
+fallback for the other cells, and a native messaging bridge is the last. Add
+one only when a customer needs it.
 
 Today [`agent_client.js`](../packages/odoo-inari/inari_devices/static/src/agent_client.js)
 accepts only an exact `https:` Agent Endpoint, and
@@ -253,9 +255,10 @@ A full relay queue drops datagrams, and QUIC retransmits them
 
 This is the only browser-only path from Firefox to a shared host. iroh has no
 WebTransport server, so the Agent needs an HTTP/3 stack beside iroh, and iroh
-can use it only as a custom transport. The certificate lives two weeks at
-most, so an outage longer than the pre-published hash set breaks the
-connection. Chrome applies LNA as in A. Keep B1 as a later Firefox extension.
+can use it only as a custom transport. Each certificate lives two weeks at
+most, but the Agent can make a series of certificates in advance and the
+Device Binding can carry all their hashes, so a long outage does not break the
+path. Chrome applies LNA as in A. B1 is the first fallback, built on demand.
 
 ### B2. WebRTC data channels
 
@@ -340,14 +343,13 @@ sequenceDiagram
     P->>O: request Pairing Assertion (thumbprint, Agent id, scope)
     O-->>P: signed Pairing Assertion
     P->>A: attach assertion
-    P->>D: open inari:// link (no secret)
-    D->>A: local IPC: show request
-    Note over P,D: Both show a three-word phrase derived from K
-    D->>A: Device Manager approves with OS authentication
+    Note over A: Pairing Window open (ADR-0049)
+    A->>A: verify assertion, origin, Agent id, not 0-RTT
     A-->>P: Client Pairing and Client Grant
 ```
 
-Deriving the phrase from `K` binds both screens to this exact connection. The
+A Device Manager opens the Pairing Window in Device Center or in Odoo before or
+during the request. A pending request is approved when a window opens. The
 ADR-0009 Controller and Odoo outage rules stay unchanged.
 
 ## Per-shape flow
@@ -375,13 +377,14 @@ flowchart LR
 `http://127.0.0.1:<port>/`. The page needs `loopback-network` permission once
 per origin and profile, or the loopback policy. The path stays on the machine.
 
-**Shared Agent Host.** The binding carries a private IPv4 or `.local` relay
-URL. The page needs `local-network` permission, or the local policy. The Agent
-opens a LAN listener only in this role. The relay admits the Agent endpoint and
-browsers with a paired or pending `Origin`. A wrong address fails safe, because
-QUIC TLS checks the pinned id, so the ADR-0008 raw IP ban has no reason left.
-The Agent needs a stable address, such as a DHCP reservation. On a change it
-calls `set_relay_urls` and updates the Device Binding while Odoo is reachable.
+**Shared Agent Host.** The binding carries one relay URL for each local IP
+literal of the Agent. The page needs `local-network` permission, or the local
+policy. The Agent opens a LAN listener only in this role. The relay admits the
+Agent endpoint and browsers with a paired or pending `Origin`. A wrong address
+fails safe, because QUIC TLS checks the pinned id, so the ADR-0008 raw IP ban
+has no reason left. On an address change the Agent calls `set_relay_urls` and
+reports the new set to the Controller, which updates the Device Binding. The
+SDK opens all candidates at once and caches the first that answers.
 
 **Offline.** The Odoo 19 POS service worker caches every same-origin `GET`
 network-first and serves the cache on failure
@@ -416,7 +419,7 @@ fails Service Worker requests. The WAN and Odoo are not on the device path.
 | Signed mDNS record for browsers | Required | Removed for browsers. Native Clients can keep mDNS lookup. |
 | Agent browser Endpoint key | None | Agent secret store, separate key role |
 | Embedded relay listener | None | Loopback; LAN in the shared role |
-| Browser LNA policy | Chrome LNA prompt | Optional `LoopbackNetworkAllowedForUrls` or `LocalNetworkAllowedForUrls` for the paired origin |
+| Browser LNA policy | Chrome LNA prompt | `LoopbackNetworkAllowedForUrls` or `LocalNetworkAllowedForUrls` for the paired origin. Never `LocalNetworkAccessRestrictionsTemporaryOptOut` |
 | Device Binding data | HTTPS Agent Endpoint | Browser Endpoint id and relay URL hints |
 
 ## ADR effects
@@ -453,6 +456,95 @@ fails Service Worker requests. The WAN and Odoo are not on the device path.
 5. **Chrome security indicator.** LAN `ws://` marks insecure content.
    Loopback does not.
 
+## Deprecation and friction review
+
+Checked on 2026-12-07 after the [baseline](connectivity/baseline.md) test showed
+a console warning on the allowed `ws://` connection.
+
+### The warning
+
+Edge printed "This endpoint should be available via WSS. Insecure access is
+deprecated." Blink builds that text in
+`MixedContentChecker::CreateConsoleMessageAboutWebSocket` for every allowed
+`ws://` connection from an HTTPS page, whatever the reason it is allowed
+([`mixed_content_checker.cc`](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/loader/mixed_content_checker.cc)).
+The same string is in Blink forks from before Local Network Access, for example
+[nwjs/blink `MixedContentChecker.cpp`](https://github.com/nwjs/blink/blob/nw12/Source/core/loader/MixedContentChecker.cpp).
+It is not a notice about the LNA exemption.
+
+The exemption itself is current:
+
+- `IsWebSocketLNAAllowed` allows the connection only when the
+  `LocalNetworkAccessChecks` and `LocalNetworkAccessChecksWebSockets` features
+  are on. Without them, Chromium blocks the connection. The baseline test
+  passed, so Edge 158 has both on.
+- [Chrome's Local Network Access guide](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access),
+  revised in October 2026
+  ([modern-web-guidance-src#1727](https://github.com/GoogleChrome/modern-web-guidance-src/pull/1727)),
+  says "`ws://` connections initiated from an `https://` page are exempted from
+  Mixed Content blocking" for a private or loopback IP literal, `localhost`, or
+  a `.local` name. It sends a custom DNS name to `wss://`. It names
+  WebTransport `serverCertificateHashes` for local self-signed certificates.
+- The [Local Network Access draft](https://wicg.github.io/local-network-access/)
+  states as a non-goal: "This spec does not attempt to make it easier to use
+  HTTPS connections on local network devices." Its `targetAddressSpace` option
+  exists for `fetch` only. The guide PR records that a `WebSocketInit` option
+  is not in stable Chromium, so WebSocket uses the URL host.
+- Chromium still marks the page as having run insecure content
+  ([crbug.com/546013423](https://crbug.com/546013423) tracks this). A kiosk
+  window has no address bar, so the user does not see it.
+
+No primary source plans to remove the exemption. The PNA preflight headers are
+the deprecated part, and Inari does not use them.
+
+### What Odoo 19 does
+
+Odoo 19 reaches its own IoT system in three ways
+([`odoo/odoo` 19.0 `c9f5f4c`](https://github.com/odoo/odoo/tree/c9f5f4c/addons/iot_base)):
+
+- **LNA.** `formatEndpoint` turns the `a-b-c-d` host into the raw IP and
+  `post` calls `fetch` over `http:` with `targetAddressSpace: "local"`
+  ([`http.js`](https://github.com/odoo/odoo/blob/c9f5f4c/addons/iot_base/static/src/network_utils/http.js)).
+  This is path A without iroh.
+- **Public certificate.** The box asks `odoo.com` for a certificate for a name
+  under `odoo-iot.com`
+  ([`certificate.py`](https://github.com/odoo/odoo/blob/c9f5f4c/addons/iot_drivers/tools/certificate.py)).
+  The [IoT HTTPS documentation](https://www.odoo.com/documentation/saas-18.4/applications/general/iot/iot_advanced/https_certificate_iot.html)
+  lists DNS failures and blocked certificate requests as common problems.
+- **WebRTC.** The box answers a data channel offer that arrives through the
+  Odoo server WebSocket
+  ([`webrtc_client.py`](https://github.com/odoo/odoo/blob/c9f5f4c/addons/iot_drivers/webrtc_client.py),
+  [`websocket_client.py`](https://github.com/odoo/odoo/blob/c9f5f4c/addons/iot_drivers/websocket_client.py)).
+  The signal needs the Odoo server, so it fails with the WAN.
+
+### Enterprise policy
+
+`LocalNetworkAllowedForUrls` (Chrome 146+) is the long-term allowlist.
+`LocalNetworkAccessRestrictionsTemporaryOptOut` "is temporary, and will be
+removed after M163"
+([policy definition](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/policy/resources/templates/policy_definitions/LocalNetworkAccessSettings/LocalNetworkAccessRestrictionsTemporaryOptOut.yaml)).
+
+### Hybrid key exchange in WASM
+
+No released rustls provider gives X25519MLKEM768 on `wasm32-unknown-unknown`:
+`rustls-rustcrypto` has only `0.1.0-pre.0` (2026-11-09), and aws-lc-rs does
+not build for that target. rustls exposes the extension point:
+`SupportedKxGroup::start`, `ActiveKeyExchange::complete`, `pub_key`, and
+`hybrid_component` (rustls 0.23.46 `src/crypto/mod.rs`). The browser is the TLS
+client, so it needs only `start` and `complete`. `libcrux-ml-kem` 0.0.12 has
+portable and `simd128` builds. [ADR-0048](adr/0048-use-hybrid-post-quantum-key-exchange.md)
+records the choice.
+
+### Friction found
+
+| Friction | Change |
+| --- | --- |
+| A person approves each browser in Device Center on the Agent Host, which is often another machine | Pairing Window ([ADR-0049](adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md)) |
+| Each kiosk window with its own `--user-data-dir` is a separate pairing | Covered by the same window |
+| One relay address and a DHCP reservation | The Agent reports every local IP literal; the SDK tries all of them |
+| `.local` resolution on Windows | Removed from the Device Binding |
+| An LNA prompt if the Odoo origin moves to a public host | `LocalNetworkAllowedForUrls` as fleet policy |
+
 ## Open questions for the prototype
 
 1. On fleet Chrome and Edge, does LAN `ws://` from the Odoo origin pass mixed
@@ -466,6 +558,7 @@ fails Service Worker requests. The WAN and Odoo are not on the device path.
    bind request?
 6. What are the Inari WASM size, gzip size, and cold start on a POS machine?
 7. What latency and throughput does a receipt image get over the relay hop?
-8. Does Windows Chrome resolve a `.local` Agent Host with the WAN down?
+8. How long does the SDK take to race the relay candidates when one address
+   does not answer?
 9. Can Firefox enterprise policy pre-grant its loopback LNA prompt?
 10. Does a `SharedWorker` pass LNA in Chrome and Firefox?

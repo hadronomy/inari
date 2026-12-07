@@ -65,7 +65,8 @@ range, or a `.local` name ([`IsWebSocketLNAAllowed`](https://chromium.googlesour
 [`GetAddressSpaceFromUrl`](https://chromium.googlesource.com/chromium/src/+/ea4e04e94253e186e8cc4f3c62db0b60837dddd9/services/network/public/cpp/ip_address_space_util.cc#460)).
 The renderer decides before DNS resolution. A URL such as
 `ws://inari-workstation.eden.mizonaecologica.es` is blocked as mixed content.
-The Device Binding must name the relay as `ws://100.117.217.82:<port>`.
+The Device Binding must name the relay by IP literals, such as
+`ws://100.117.217.82:<port>` and `ws://10.10.10.54:<port>`.
 
 A test on WORKSTATION confirmed both rules. A headless Edge 158 with a
 temporary profile loaded `https://odoo.eden.mizonaecologica.es/web/login`. The
@@ -80,9 +81,10 @@ page then opened two WebSockets to a temporary listener on
 This answers the first prototype question in the
 [browser transport research](../browser-agent-transport-research.md#open-questions-for-the-prototype)
 for Edge 158 on this network. The till runs Edge 157, one release earlier;
-the browser SDK prototype confirms it there. The deprecation warning is a
-watch item: if Chromium removes the exemption, the extension path from ADR-0047
-becomes the fallback.
+the browser SDK prototype confirms it there. The warning is the generic Blink
+message for an allowed `ws://` connection from an HTTPS page, not a notice that
+the exemption ends
+([browser transport research](../browser-agent-transport-research.md#deprecation-and-friction-review)).
 
 ## Still to record
 

@@ -152,7 +152,7 @@ The [craft gate](rust-craft.md#stage-completion-gate) passes.
 5. Restrict unknown peers to the bounded pairing surface during an active pairing window.
 6. Authorize every Device operation through the same Agent application services.
 7. Keep remote transport state and generated binding details behind the SDK interface.
-8. Embed the relay in Agent and build the Rust SDK for WebAssembly, with the browser identity binding and the [ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md) provider.
+8. Embed the relay in Agent and build the Rust SDK for WebAssembly, with the browser identity binding, the [ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md) key exchange group, relay candidates from the Device Binding, and the [ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md) Pairing Window.
 9. Record relay availability, metadata, abuse, operating cost, and support ownership.
 
 ### Validate after implementation

@@ -1142,7 +1142,7 @@ later step. It does not block the Agent cutover.
 | --- | --- | --- | --- |
 | Sans-IO Session with `Attempt` fencing | none | Same shape as the engine; Rune fencing rule | Async reconnect loop (untestable timing) |
 | `n0-future` in the driver | 0.3.2 | iroh's native and wasm runtime layer | `cfg` per target in Inari code |
-| `iroh` default-features off, PQ provider in wasm | 1.6.0 | ADR-0047; relay-only in the browser | `tls-ring` in production (no ML-KEM, ADR-0048) |
+| `iroh` default-features off, `tls-ring` plus an Inari X25519MLKEM768 group from `libcrux-ml-kem` 0.0.12 | 1.6.0 | ADR-0047 and ADR-0048; relay-only in the browser; client-side group only | `rustls-rustcrypto` (only `0.1.0-pre.0`); waiting for a provider |
 | `wasm-bindgen` pinned with `=`, hand-written JS classes | 0.2.130 | Small surface; CLI must match the library | `tsify` 0.5.8 (one maintainer, exposes wire types to JS) |
 | WebCrypto `sign` as a JS callback | `js-sys` 0.3.x | Key stays non-extractable and outside Rust | `web-sys` `SubtleCrypto` in Rust (more features, same result) |
 | `wasm-release` profile: `z`, LTO, `panic=abort`, `wasm-opt -Os`, size budget | wasm-opt 0.133.0 | `browser-echo` profile, 1.1 MB gzip baseline | Default release profile |

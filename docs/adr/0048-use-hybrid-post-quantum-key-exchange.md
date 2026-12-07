@@ -11,9 +11,12 @@ peer, so a classical group adds only a downgrade path.
 
 Native endpoints start from `presets::Empty` and set one aws-lc-rs provider
 through `Builder::crypto_provider`. The `N0` and `Minimal` presets pick ring,
-which has no ML-KEM. The browser SDK uses the same group from a pure-Rust
-ML-KEM crate. No released crate provides it yet, so the browser path waits for
-one.
+which has no ML-KEM. The browser SDK is a TLS client only. The `sdk` crate
+implements X25519MLKEM768 as a rustls `SupportedKxGroup` from `libcrux-ml-kem`
+and `x25519-dalek`, on top of the ring provider. Tests run the handshake
+against the aws-lc-rs group of the Agent. The crate deletes its group when a
+released rustls provider builds for `wasm32-unknown-unknown` with
+X25519MLKEM768.
 
 HPKE Dispatch Envelopes use the X-Wing KEM with HKDF-SHA256 and AES-256-GCM.
 The `hpke` crate is pinned to an exact version until the X-Wing RFC fixes its

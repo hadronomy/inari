@@ -74,7 +74,7 @@ Agent-owned permission for a Client to use specified Devices and Device Capabili
 _Avoid_: ticket, local token, shared credential
 
 **Pairing Request**:
-A time-limited request that binds a proposed Client identity, target Agent, and requested access for local approval.
+A time-limited request that binds a proposed Client identity, target Agent, and requested access for approval.
 _Avoid_: login, reusable bearer grant
 
 **Key Registration**:
