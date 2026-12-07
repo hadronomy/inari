@@ -48,10 +48,6 @@ impl RouterAdmission {
     pub fn valid_until(&self) -> DateTime<Utc> {
         self.valid_until
     }
-
-    pub(super) fn organization_id(&self) -> &str {
-        &self.organization_id
-    }
 }
 
 impl GatewayRepository {
@@ -152,7 +148,7 @@ impl GatewayRepository {
     }
 }
 
-pub(super) async fn require_admission_in<C: ConnectionTrait>(
+async fn require_admission_in<C: ConnectionTrait>(
     database: &C,
     admission: &RouterAdmission,
     agent_id: &str,
@@ -196,11 +192,8 @@ async fn active_agents<C: ConnectionTrait>(
     Ok(RouterAgent::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT a.agent_id, a.namespace FROM agents a WHERE a.organization_id = $1
-         AND a.dispatch_key IS NOT NULL
          AND EXISTS (SELECT 1 FROM agent_verification_keys k WHERE k.agent_id = a.agent_id
              AND k.purpose = 'transport_identity' AND k.key_id = a.key_id AND k.retired_at IS NULL)
-         AND EXISTS (SELECT 1 FROM agent_verification_keys k WHERE k.agent_id = a.agent_id
-             AND k.purpose = 'agent_state' AND k.retired_at IS NULL)
          ORDER BY a.agent_id",
         [organization_id.to_owned().into()],
     ))
@@ -242,11 +235,9 @@ async fn is_active_agent<C: ConnectionTrait>(
     let active = ActiveAgent::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT EXISTS (SELECT 1 FROM agents a WHERE a.organization_id = $1 AND a.agent_id = $2
-         AND a.dispatch_key IS NOT NULL
          AND EXISTS (SELECT 1 FROM agent_verification_keys k WHERE k.agent_id = a.agent_id
-             AND k.purpose = 'transport_identity' AND k.key_id = a.key_id AND k.retired_at IS NULL)
-         AND EXISTS (SELECT 1 FROM agent_verification_keys k WHERE k.agent_id = a.agent_id
-             AND k.purpose = 'agent_state' AND k.retired_at IS NULL)) AS present",
+             AND k.purpose = 'transport_identity' AND k.key_id = a.key_id AND k.retired_at IS NULL))
+         AS present",
         [organization_id.to_owned().into(), agent_id.to_owned().into()],
     ))
     .one(database)

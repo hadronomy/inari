@@ -38,7 +38,6 @@ role_claim = "urn:zitadel:iam:org:project:roles"
 
 [identity.oidc.role_mapping]
 "inari.viewer" = "viewer"
-"inari.operator" = "operator"
 "inari.enrollment-admin" = "enrollment_admin"
 "inari.administrator" = "administrator"
 
@@ -54,14 +53,6 @@ enabled = false
 controller_name = "Inari Controller"
 controller_instance_id = "controller-prod-1"
 supported_protocol_versions = ["2026-10-03"]
-controller_actions = [
-  "system:read",
-  "devices:read",
-  "events:read",
-  "jobs:cancel",
-  "commands:execute",
-  "managed_work:dispatch",
-]
 [managed_gateway.onboarding]
 # The operator interface remains available while onboarding is disabled, but
 # invitation actions render a typed unavailable state.
@@ -79,8 +70,8 @@ namespace_prefix = "iot/v1/agents"
 close_link_on_expiration = true
 
 [managed_gateway.router_policy]
-# Every Router must acknowledge one complete policy before enrollment or managed
-# admission returns success. Mount these keys and certificates from a Secret.
+# Every Router must acknowledge one complete policy before enrollment returns
+# success. Mount these keys and certificates from a Secret.
 fleet_id = "production"
 trusted_peer_common_names = ["controller-production", "router-production-1", "router-production-2"]
 signing_key_file = "/var/run/secrets/inari/router-policy-key.pem"
@@ -111,23 +102,8 @@ step_ca_signing_algorithm = "ed_dsa"
 step_ca_token_ttl = "5m"
 requires_mutual_tls_after_issuance = true
 
-[managed_gateway.dispatch]
-# Managed Work dispatch uses a Controller key that is separate from the
-# step-ca provisioner key. Increase the epoch when this key changes.
-enabled = true
-epoch = 1
-signing_key_id = "controller-dispatch-2026-01"
-signing_key_file = "/var/run/secrets/inari/managed-dispatch-key.pem"
-envelope_ttl = "2m"
-
-[managed_gateway.payload_protection]
-# OpenBao Transit wraps one random AES-256-GCM data key for each Managed Payload.
-enabled = true
-transit_mount = "transit"
-transit_key_name = "inari-managed-payload"
-
 [openbao]
-# One connection supplies workload authentication for payload wrapping and authority signing.
+# Only the device authority commands use OpenBao, to sign bundles. The server never connects.
 address = "https://openbao.example.com"
 kubernetes_role = "inari-controller"
 kubernetes_auth_mount = "kubernetes"

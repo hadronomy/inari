@@ -7,9 +7,7 @@ use chrono::{DateTime, Utc};
 use controller_domain::audit::AuditContext;
 use controller_domain::identity::ActorId;
 use controller_domain::onboarding::InvitationCode;
-use controller_domain::protocol::{
-    AgentPublication, DispatchEncryptionKey, DispatchKem, GatewaySnapshot,
-};
+use controller_domain::protocol::{AgentPublication, GatewaySnapshot};
 use controller_domain::{
     AgentEnrollmentRecord, GatewayError, GatewayRepository, GatewayResult, InvitationAttemptLimit,
     PreparedEnrollment,
@@ -19,24 +17,24 @@ use ed25519_dalek::SigningKey;
 use jsonwebtoken::jwk::{Jwk, ThumbprintHash};
 use sea_orm::DatabaseConnection;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 const LIMIT: InvitationAttemptLimit =
     InvitationAttemptLimit { window: Duration::from_secs(60), max_failures: 3 };
 
-pub(super) fn jwk(seed: u8, state: bool) -> Jwk {
+pub(super) fn jwk(seed: u8) -> Jwk {
     let public = SigningKey::from_bytes(&[seed; 32])
         .verifying_key()
         .to_bytes();
     serde_json::from_value(json!({
         "kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig",
-        "kid": if state { format!("agent_state_{:x}", Sha256::digest(public)) } else { format!("identity_{seed}") },
+        "kid": format!("identity_{seed}"),
         "x": URL_SAFE_NO_PAD.encode(public),
-    })).unwrap()
+    }))
+    .unwrap()
 }
 
-pub(super) fn enrollment(agent_id: &str, identity: Jwk, state: Jwk) -> AgentEnrollmentRecord {
+pub(super) fn enrollment(agent_id: &str, identity: Jwk) -> AgentEnrollmentRecord {
     AgentEnrollmentRecord {
         agent_id: agent_id.parse().unwrap(),
         organization_id: "org_keys".parse().unwrap(),
@@ -44,15 +42,8 @@ pub(super) fn enrollment(agent_id: &str, identity: Jwk, state: Jwk) -> AgentEnro
         key_id: identity.common.key_id.clone().unwrap(),
         jwk_thumbprint: identity.thumbprint(ThumbprintHash::SHA256),
         public_jwk: identity,
-        dispatch_key: DispatchEncryptionKey {
-            key_id: "dispatch_test".into(),
-            kem: DispatchKem::DhkemX25519HkdfSha256,
-            public_key_base64url: URL_SAFE_NO_PAD.encode([42; 32]),
-        },
-        state_signing_jwk: state,
         namespace: format!("inari/org_keys/site_keys/{agent_id}"),
         protocol_version: controller_domain::protocol::ProtocolVersion::current(),
-        controller_actions: vec![],
         csr_fingerprint: format!("csr_{agent_id}"),
     }
 }
@@ -209,7 +200,7 @@ async fn enrollment_migrations_retire_claims_and_retain_key_history() {
         .await
         .unwrap();
     create_scope(&pool).await;
-    let first = enrollment("agt_first", jwk(1, false), jwk(2, true));
+    let first = enrollment("agt_first", jwk(1));
     sqlx::query(
         "INSERT INTO agents (agent_id, organization_id, site_id, key_id, jwk_thumbprint,
         public_jwk, namespace, protocol_version, controller_actions, enrolled_at, last_enrolled_at, certificate_pem)
@@ -314,32 +305,24 @@ async fn enrollment_migrations_retire_claims_and_retain_key_history() {
     enroll(&repository, &replay_code, first.clone(), &prepared)
         .await
         .unwrap();
-    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 2);
+    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 1);
 
-    let mut rotated = first.clone();
-    rotated.state_signing_jwk = jwk(3, true);
+    let rotated = enrollment("agt_first", jwk(3));
     let rotation_code = live_invitation(&repository).await;
-    enroll(&repository, &rotation_code, rotated, &prepared)
+    enroll(&repository, &rotation_code, rotated.clone(), &prepared)
         .await
         .unwrap();
-    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 3);
+    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 2);
     let retired: bool = sqlx::query_scalar(
         "SELECT retired_at IS NOT NULL FROM agent_verification_keys WHERE key_id = $1",
     )
-    .bind(
-        first
-            .state_signing_jwk
-            .common
-            .key_id
-            .as_ref()
-            .unwrap(),
-    )
+    .bind(&first.key_id)
     .fetch_one(&pool)
     .await
     .unwrap();
     assert!(retired);
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM agent_verification_keys WHERE agent_id = 'agt_first' AND purpose = 'agent_state' AND retired_at IS NULL").await,
+        count(&pool, "SELECT count(*) FROM agent_verification_keys WHERE agent_id = 'agt_first' AND retired_at IS NULL").await,
         1
     );
 
@@ -357,8 +340,8 @@ async fn enrollment_migrations_retire_claims_and_retain_key_history() {
     assert_eq!(invitation_state(&pool, &reactivate_code).await, "created");
 
     for rejected in [
-        enrollment("agt_other", jwk(4, false), first.state_signing_jwk.clone()),
-        enrollment("agt_other", first.state_signing_jwk.clone(), jwk(5, true)),
+        enrollment("agt_other", first.public_jwk.clone()),
+        enrollment("agt_other", rotated.public_jwk.clone()),
     ] {
         let code = live_invitation(&repository).await;
         assert!(matches!(
@@ -371,7 +354,7 @@ async fn enrollment_migrations_retire_claims_and_retain_key_history() {
             0
         );
     }
-    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 3);
+    assert_eq!(count(&pool, "SELECT count(*) FROM agent_verification_keys").await, 2);
 }
 
 // `prepare` is synchronous. The replay race blocks it inside `block_in_place`,
@@ -386,10 +369,10 @@ async fn enrollment_consumes_invitations_atomically() {
     create_scope(&pool).await;
     let repository = GatewayRepository::new(database);
 
-    // One commit stores the Agent, both keys, the invitation, and one audit event.
+    // One commit stores the Agent, its key, the invitation, and one audit event.
     let prepared = Cell::new(0);
     let code = live_invitation(&repository).await;
-    let committed = enrollment("agt_commit", jwk(10, false), jwk(11, true));
+    let committed = enrollment("agt_commit", jwk(10));
     let first = enroll(&repository, &code, committed.clone(), &prepared)
         .await
         .unwrap();
@@ -406,7 +389,7 @@ async fn enrollment_consumes_invitations_atomically() {
     assert_eq!(
         count(&pool, "SELECT count(*) FROM agent_verification_keys WHERE agent_id = 'agt_commit'")
             .await,
-        2
+        1
     );
     assert_eq!(enrolled_audits(&pool, "agt_commit").await, 1);
 
@@ -421,21 +404,14 @@ async fn enrollment_consumes_invitations_atomically() {
     assert_eq!(
         count(&pool, "SELECT count(*) FROM agent_verification_keys WHERE agent_id = 'agt_commit'")
             .await,
-        2
+        1
     );
 
     // Changed facts from the bound Agent conflict. Another Site is forbidden.
     let mut changed_csr = committed.clone();
     changed_csr.csr_fingerprint = "csr_changed".into();
-    let mut changed_dispatch = committed.clone();
-    changed_dispatch
-        .dispatch_key
-        .public_key_base64url = URL_SAFE_NO_PAD.encode([43; 32]);
-    let mut changed_state_key = committed.clone();
-    changed_state_key.state_signing_jwk = jwk(12, true);
-    let mut changed_actions = committed.clone();
-    changed_actions.controller_actions = vec!["print".into()];
-    for changed in [changed_csr, changed_dispatch, changed_state_key, changed_actions] {
+    let changed_key = enrollment("agt_commit", jwk(12));
+    for changed in [changed_csr, changed_key] {
         assert!(matches!(
             enroll(&repository, &code, changed, &prepared).await,
             Err(GatewayError::Conflict(_))
@@ -447,7 +423,7 @@ async fn enrollment_consumes_invitations_atomically() {
         enroll(&repository, &code, changed_site, &prepared).await,
         Err(GatewayError::Forbidden(_))
     ));
-    let other_agent = enrollment("agt_intruder", jwk(13, false), jwk(14, true));
+    let other_agent = enrollment("agt_intruder", jwk(13));
     assert!(matches!(
         enroll(&repository, &code, other_agent, &prepared).await,
         Err(GatewayError::Forbidden(_))
@@ -455,7 +431,7 @@ async fn enrollment_consumes_invitations_atomically() {
     assert_eq!(prepared.get(), 2);
 
     let reconnect = live_invitation(&repository).await;
-    let online = enrollment("agt_reconnected", jwk(15, false), jwk(16, true));
+    let online = enrollment("agt_reconnected", jwk(15));
     enroll(&repository, &reconnect, online.clone(), &prepared)
         .await
         .unwrap();
@@ -511,7 +487,7 @@ async fn enrollment_consumes_invitations_atomically() {
 
     // An issuer failure rolls back before the invitation is consumed.
     let code = live_invitation(&repository).await;
-    let issuer_failure = enrollment("agt_issuer", jwk(20, false), jwk(21, true));
+    let issuer_failure = enrollment("agt_issuer", jwk(20));
     assert!(matches!(
         repository
             .enroll_agent(&code, issuer_failure.clone(), &snapshot(), LIMIT, || {
@@ -530,7 +506,7 @@ async fn enrollment_consumes_invitations_atomically() {
     // Wrong secrets never reach the issuer and still count after Forbidden.
     let prepared = Cell::new(0);
     let code = live_invitation(&repository).await;
-    let throttled = enrollment("agt_throttled", jwk(30, false), jwk(31, true));
+    let throttled = enrollment("agt_throttled", jwk(30));
     for _ in 0..LIMIT.max_failures {
         assert!(matches!(
             enroll(&repository, &wrong_secret(&code), throttled.clone(), &prepared).await,
@@ -560,8 +536,7 @@ async fn enrollment_consumes_invitations_atomically() {
 
     // A key conflict after token issuance discards the token and the claim.
     let code = live_invitation(&repository).await;
-    let stolen_key =
-        enrollment("agt_conflict", jwk(40, false), committed.state_signing_jwk.clone());
+    let stolen_key = enrollment("agt_conflict", committed.public_jwk.clone());
     assert!(matches!(
         enroll(&repository, &code, stolen_key, &prepared).await,
         Err(GatewayError::Conflict(_))
@@ -575,7 +550,7 @@ async fn enrollment_consumes_invitations_atomically() {
 
     // The row lock serializes concurrent requests for one invitation.
     let code = live_invitation(&repository).await;
-    let same = enrollment("agt_same", jwk(50, false), jwk(51, true));
+    let same = enrollment("agt_same", jwk(50));
     let (left, right) = tokio::join!(
         enroll(&repository, &code, same.clone(), &prepared),
         enroll(&repository, &code, same, &prepared),
@@ -585,18 +560,8 @@ async fn enrollment_consumes_invitations_atomically() {
 
     let code = live_invitation(&repository).await;
     let (left, right) = tokio::join!(
-        enroll(
-            &repository,
-            &code,
-            enrollment("agt_left", jwk(60, false), jwk(61, true)),
-            &prepared
-        ),
-        enroll(
-            &repository,
-            &code,
-            enrollment("agt_right", jwk(62, false), jwk(63, true)),
-            &prepared
-        ),
+        enroll(&repository, &code, enrollment("agt_left", jwk(60)), &prepared),
+        enroll(&repository, &code, enrollment("agt_right", jwk(62)), &prepared),
     );
     assert_eq!(usize::from(left.is_ok()) + usize::from(right.is_ok()), 1);
     assert!(matches!(left.err().or(right.err()), Some(GatewayError::Forbidden(_))));
@@ -609,7 +574,7 @@ async fn enrollment_consumes_invitations_atomically() {
     // Expiry and revocation reject before the issuer runs.
     let prepared = Cell::new(0);
     let expired = invite(&repository, -chrono::Duration::hours(1)).await;
-    let late = enrollment("agt_late", jwk(70, false), jwk(71, true));
+    let late = enrollment("agt_late", jwk(70));
     assert!(matches!(
         enroll(&repository, &expired, late.clone(), &prepared).await,
         Err(GatewayError::Forbidden(_))
@@ -632,7 +597,7 @@ async fn enrollment_consumes_invitations_atomically() {
     assert_eq!(count(&pool, "SELECT count(*) FROM agents WHERE agent_id = 'agt_late'").await, 0);
 
     let code = live_invitation(&repository).await;
-    let enrolled = enrollment("agt_revoked", jwk(80, false), jwk(81, true));
+    let enrolled = enrollment("agt_revoked", jwk(80));
     enroll(&repository, &code, enrolled.clone(), &prepared)
         .await
         .unwrap();
@@ -664,7 +629,7 @@ async fn enrollment_consumes_invitations_atomically() {
     // A replay holds the Agent row while it prepares. A rotation through
     // another invitation waits, so the replay cannot return retired keys.
     let code = live_invitation(&repository).await;
-    let replaced = enrollment("agt_replaced", jwk(90, false), jwk(91, true));
+    let replaced = enrollment("agt_replaced", jwk(90));
     enroll(&repository, &code, replaced.clone(), &prepared)
         .await
         .unwrap();
@@ -688,8 +653,7 @@ async fn enrollment_consumes_invitations_atomically() {
     });
     entered_signal.await.unwrap();
     let rotation_code = live_invitation(&repository).await;
-    let mut rotation = replaced.clone();
-    rotation.state_signing_jwk = jwk(92, true);
+    let rotation = enrollment("agt_replaced", jwk(92));
     let rotation = tokio::spawn({
         let repository = repository.clone();
         async move {
@@ -721,7 +685,7 @@ async fn enrollment_consumes_invitations_atomically() {
         let repository = repository.clone();
         let code = code.clone();
         let issued = issued.clone();
-        let record = enrollment("agt_blocked", jwk(95, false), jwk(96, true));
+        let record = enrollment("agt_blocked", jwk(95));
         async move {
             repository
                 .enroll_agent(&code, record, &snapshot(), LIMIT, move || {
@@ -744,7 +708,7 @@ async fn enrollment_consumes_invitations_atomically() {
     assert_eq!(count(&pool, "SELECT count(*) FROM agents WHERE agent_id = 'agt_blocked'").await, 0);
 
     let code = live_invitation(&repository).await;
-    let record = enrollment("agt_replay_expiry", jwk(97, false), jwk(98, true));
+    let record = enrollment("agt_replay_expiry", jwk(97));
     enroll(&repository, &code, record.clone(), &prepared)
         .await
         .unwrap();

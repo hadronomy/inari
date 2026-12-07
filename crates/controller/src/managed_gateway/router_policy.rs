@@ -369,7 +369,7 @@ impl RouterAdmissionController {
     }
 }
 
-/// Backdates activation for clock skew without extending the dispatch deadline.
+/// Backdates activation for clock skew without extending the expiry.
 fn router_policy(
     config: &RouterPolicyConfig,
     namespace_prefix: &str,

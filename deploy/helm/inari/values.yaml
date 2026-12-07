@@ -99,8 +99,7 @@ server:
   publicUrl: https://inari.example.com
   requestTimeout: 30s
   shutdownGracePeriod: 30s
-  # Fits a 10 MiB Report PDF encoded as base64 plus its Managed Work envelope.
-  maxBodySizeBytes: 16777216
+  maxBodySizeBytes: 1048576
 
 database:
   secret:
@@ -130,7 +129,6 @@ identity:
     roleClaim: urn:zitadel:iam:org:project:roles
     roleMapping:
       inari.viewer: viewer
-      inari.operator: operator
       inari.enrollment-admin: enrollment_admin
       inari.administrator: administrator
 
@@ -157,12 +155,6 @@ managedGateway:
   controllerInstanceId: controller-production
   supportedProtocolVersions:
     - "2026-10-03"
-  controllerActions:
-    - system:read
-    - devices:read
-    - events:read
-    - jobs:cancel
-    - commands:execute
   routerPolicy:
     # This identity stays fixed across restarts and upgrades.
     fleetId: inari-production
@@ -173,28 +165,6 @@ managedGateway:
     signingKey:
       name: inari-router-policy-signing
       key: signing-key.pem
-  dispatch:
-    # Enable after provisioning the signing key and OpenBao Transit policy.
-    enabled: false
-    epoch: 1
-    signingKeyId: inari-managed-dispatch
-    signingKey:
-      name: inari-managed-dispatch
-      key: signing-key.der
-    envelopeTtl: 2m
-  payloadProtection:
-    address: https://openbao.example.com
-    kubernetesRole: inari-controller
-    kubernetesAuthMount: kubernetes
-    transitMount: transit
-    transitKeyName: inari-managed-payload
-    # Must match the audience configured on the OpenBao Kubernetes role.
-    serviceAccountTokenAudience: openbao
-    serviceAccountTokenExpirationSeconds: 600
-    namespace: ""
-    # Optional existing Secret with a PEM CA bundle: {name: ..., key: ca.crt}.
-    caCertificateSecret: null
-    requestTimeout: 5s
   onboarding:
     enabled: false
     invitationTtl: 10m

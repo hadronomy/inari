@@ -32,7 +32,6 @@ rust-version = "1.100"
 version     = "0.1.0-alpha.1"
 
 [workspace.dependencies]
-aes-gcm = { version = "0.11", features = ["zeroize"] }
 axum = { version = "0.8", features = ["http1", "json", "macros", "tokio"] }
 axum-extra = { version = "0.12", features = ["typed-header"] }
 async-channel = "2"
@@ -52,7 +51,6 @@ gpui = "=0.2.2"
 gpui-component = "=0.5.1"
 hex = "0.4"
 html-escape = "0.2"
-hpke = { version = "0.14.0", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
 http = "1.3"
 http-body = "1"
 human-panic = "2.0.8"
