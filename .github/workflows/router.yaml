@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out source
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -43,7 +43,7 @@ jobs:
         run: rustup component add clippy rustfmt
 
       - name: Set up mbx
-        uses: jdx/mr-boxington-action@2bbb8f141e40e388b509cc68fe0bfbe7bc4b6818 # v1
+        uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1
         with:
           version: 0.4.0
 
