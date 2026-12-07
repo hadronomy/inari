@@ -6,6 +6,8 @@ resolver = "3"
 name                 = "inari-web"
 output-name          = "inari-web"
 bin-package          = "controller"
+# cargo-leptos names the server executable after its package unless told otherwise.
+bin-exe-name         = "inari-server"
 lib-package          = "controller-hydrate"
 site-root            = "target/site"
 site-pkg-dir         = "pkg"
