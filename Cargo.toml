@@ -148,9 +148,6 @@ zenoh = "1"
 # silent catch-all matches out of production code. Tests may unwrap, print and
 # use `dbg!`; clippy.toml allows those. An exception is an
 # `#[expect(lint, reason = "...")]` on the smallest scope, never an `#[allow]`.
-[workspace.lints.rust]
-unsafe_op_in_unsafe_fn = "warn"
-
 [workspace.lints.clippy]
 allow_attributes            = "warn"
 dbg_macro                   = "warn"

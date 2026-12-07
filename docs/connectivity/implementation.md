@@ -73,7 +73,7 @@ validated. The applicable [craft gate](rust-craft.md#stage-completion-gate) pass
 1. Compile readiness, event subscription, and recovery examples through the caller API.
 2. Run Agent under each real service account and Device Center under another authorized account.
 3. Reject an unauthorized account, an unregistered key, and an impersonated Agent endpoint.
-4. Validate the Windows DACL, LocalSystem owner, package identity, first-instance protection, and remote rejection.
+4. Validate the Windows DACL, the Agent service SID as pipe owner, package identity, first-instance protection, and remote rejection.
 5. Validate Unix directory ownership, group access, `SO_PEERPIDFD` binary checks, permissions, and stale socket handling.
 6. Validate request limits, slow subscribers, reconnect, and Agent restart.
 7. Measure queue and memory bounds under the recorded workload. Review API depth and ownership.

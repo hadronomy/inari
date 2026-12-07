@@ -154,7 +154,7 @@ registered keys to that protocol.
 
 | OS | Key Registration channel and peer checks |
 | --- | --- |
-| Windows | Named pipe with an explicit DACL, owner pinned to LocalSystem, remote-client rejection, and first-instance protection; client admitted by its MSIX package identity |
+| Windows | Named pipe with an explicit DACL, owner pinned to the Agent service SID, remote-client rejection, and first-instance protection; client admitted by its MSIX package identity |
 | Linux | Filesystem Unix socket in an Agent-owned directory with group-only access; client binary path checked through `SO_PEERPIDFD` |
 | macOS | Filesystem Unix socket in a protected directory; effective peer user identity using macOS semantics |
 
