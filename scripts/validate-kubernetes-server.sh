@@ -54,14 +54,14 @@ kubectl apply \
 
 helm template inari "${CHART}" \
   --namespace inari \
-  --values "${CHART}/ci/managed-work-values.yaml" \
+  --values "${CHART}/ci/managed-gateway-values.yaml" \
   --kube-version 1.36.1 \
-  >"${workspace}/managed-work.yaml"
+  >"${workspace}/managed-gateway.yaml"
 kubectl apply \
   --namespace inari \
   --server-side \
   --dry-run=server \
-  --filename "${workspace}/managed-work.yaml"
+  --filename "${workspace}/managed-gateway.yaml"
 
 kustomize build --enable-helm "${KUSTOMIZATION}" >"${workspace}/kustomize.yaml"
 kubectl apply \
