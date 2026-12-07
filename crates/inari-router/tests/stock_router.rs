@@ -395,52 +395,14 @@ async fn stock_router_isolates_agents_closes_old_links_and_expires_policy() {
         .unwrap();
     assert_eq!(sample.payload().to_bytes().as_ref(), b"own-B");
 
-    let history = controller
+    // The Controller observes Agents and sends them nothing, so an Agent
+    // cannot query even its own namespace.
+    let forbidden = controller
         .declare_queryable(format!("iot/v1/agents/{AGENT_A}/commands/history"))
         .await
         .unwrap();
-    let reply = tokio::spawn(async move {
-        let query = history.recv_async().await.unwrap();
-        query
-            .reply(query.key_expr().clone(), "history-A")
-            .await
-            .unwrap();
-    });
-    let querier = a
-        .declare_querier(format!("iot/v1/agents/{AGENT_A}/commands/history"))
-        .timeout(Duration::from_secs(2))
-        .await
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !querier
-            .matching_status()
-            .await
-            .unwrap()
-            .matching()
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the allowed history queryable must reach the Agent");
-    let replies = querier.get().await.unwrap();
-    let response = replies.recv_async().await.unwrap();
-    assert_eq!(
-        response
-            .result()
-            .unwrap()
-            .payload()
-            .to_bytes()
-            .as_ref(),
-        b"history-A"
-    );
-    reply.await.unwrap();
-    let forbidden = controller
-        .declare_queryable(format!("iot/v1/agents/{AGENT_B}/commands/history"))
-        .await
-        .unwrap();
     let denied = a
-        .get(format!("iot/v1/agents/{AGENT_B}/commands/history"))
+        .get(format!("iot/v1/agents/{AGENT_A}/commands/history"))
         .timeout(Duration::from_millis(200))
         .await
         .unwrap();
@@ -450,6 +412,7 @@ async fn stock_router_isolates_agents_closes_old_links_and_expires_policy() {
             .is_err()
     );
     assert!(denied.recv_async().await.is_err());
+    drop(forbidden);
 
     let before = closed.load(Ordering::SeqCst);
     current(&handle, &key, 2, &[AGENT_A, AGENT_B]).await;

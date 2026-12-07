@@ -283,7 +283,8 @@ fn generated_acl_has_exact_tls_subjects_and_disjoint_agent_rules() {
                     .unwrap()
                     .starts_with(agent)
             });
-        assert_eq!(rules.clone().count(), 6);
+        // Publications and presence. Nothing flows from the Controller to an Agent.
+        assert_eq!(rules.clone().count(), 2);
         for rule in rules {
             for expression in rule["key_exprs"].as_array().unwrap() {
                 let expression = expression.as_str().unwrap();
