@@ -5,17 +5,6 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
-WORK_STATES = {
-    "pending_agent": {"dispatching", "rejected", "canceled", "expired"},
-    "dispatching": {"accepted", "rejected", "recovery_uncertain"},
-    "recovery_uncertain": {"accepted", "canceled", "expired"},
-    "accepted": set(),
-    "rejected": set(),
-    "canceled": set(),
-    "expired": set(),
-}
-
-
 class InariPrintIntent(models.Model):
     _name = "inari.print.intent"
     _description = "Inari Print Intent"
@@ -27,16 +16,15 @@ class InariPrintIntent(models.Model):
     binding_revision_id = fields.Many2one("inari.device.binding.revision", required=True, ondelete="restrict", index=True)
     device_id = fields.Many2one("inari.device", required=True, ondelete="restrict", index=True)
     agent_id = fields.Many2one("inari.agent", required=True, ondelete="restrict", index=True)
-    origin_type = fields.Selection([("pos", "POS"), ("report", "Report"), ("preparation", "Preparation")], required=True)
+    origin_type = fields.Selection([("pos", "POS"), ("preparation", "Preparation")], required=True)
     origin = fields.Json(required=True)
-    document_kind = fields.Selection([("receipt_image", "Receipt image"), ("report_pdf", "Report PDF"), ("label_document", "Label document")], required=True)
+    document_kind = fields.Selection([("receipt_image", "Receipt image")], required=True)
     content_revision = fields.Char(required=True)
     copy_ordinal = fields.Integer(required=True, default=1)
     origin_submission_key = fields.Char(required=True, index=True)
     idempotency_key = fields.Char(required=True, index=True)
     payload_fingerprint = fields.Char(required=True, index=True)
     state = fields.Selection([("submission_pending", "Submission pending"), ("pending_agent", "Pending Agent"), ("accepted", "Accepted"), ("failed", "Failed"), ("outcome_unknown", "Outcome unknown"), ("resolved", "Resolved")], default="submission_pending", index=True)
-    managed_work_id = fields.Many2one("inari.managed.work", ondelete="restrict")
     print_job_id = fields.Char(readonly=True)
     error_code = fields.Char()
     accepted_at = fields.Datetime(readonly=True)
@@ -145,7 +133,6 @@ class InariPrintAudit(models.Model):
     actor_id = fields.Many2one("res.users", required=True, default=lambda self: self.env.user, ondelete="restrict")
     print_intent_id = fields.Many2one("inari.print.intent", required=True, ondelete="restrict", index=True)
     print_job_id = fields.Char(index=True)
-    managed_work_id = fields.Char(index=True)
     device_id = fields.Many2one("inari.device", required=True, ondelete="restrict", index=True)
     binding_revision_id = fields.Many2one("inari.device.binding.revision", required=True, ondelete="restrict")
     origin_type = fields.Selection(related="print_intent_id.origin_type", store=True)

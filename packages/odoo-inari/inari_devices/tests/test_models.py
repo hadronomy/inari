@@ -73,6 +73,25 @@ class TestInariDevices(TransactionCase):
                 1,
             )
         )
+        # A second printer keeps this receipt capability apart from the ones
+        # that individual tests create on cls.device.
+        cls.printer = (
+            cls.env["inari.device"]
+            .sudo()
+            .sync_values(
+                {
+                    "company_id": cls.company.id,
+                    "controller_uuid": "printer-test",
+                    "device_id": "device-2",
+                    "name": "Second Test Printer",
+                    "organization_id": cls.organization.id,
+                    "site_id": cls.site.id,
+                    "agent_id": cls.agent.id,
+                    "driver_profile_digest": "profile-1",
+                },
+                1,
+            )
+        )
         cls.capability = (
             cls.env["inari.device.capability"]
             .sudo()
@@ -80,8 +99,8 @@ class TestInariDevices(TransactionCase):
                 {
                     "company_id": cls.company.id,
                     "controller_uuid": "capability-test",
-                    "device_id": cls.device.id,
-                    "operation": "report_pdf",
+                    "device_id": cls.printer.id,
+                    "operation": "receipt_image",
                     "contract_major": 1,
                 },
                 1,
@@ -96,12 +115,15 @@ class TestInariDevices(TransactionCase):
                 {
                     "company_id": self.company.id,
                     "site_id": self.site.id,
-                    "scope_type": "site",
-                    "purpose": "report_pdf",
+                    "scope_type": "pos_config",
+                    "purpose": "pos_receipt",
+                    "pos_config_id": self.env["pos.config"].create(
+                        {"name": "Inari POS"}
+                    ).id,
                 }
             )
         )
-        revision = binding.action_create_revision(self.device, self.capability)
+        revision = binding.action_create_revision(self.printer, self.capability)
         with self.assertRaises(UserError):
             binding.action_activate_revision(revision)
         test = (
@@ -674,22 +696,25 @@ class TestInariDevices(TransactionCase):
                 {
                     "company_id": self.company.id,
                     "site_id": self.site.id,
-                    "scope_type": "site",
-                    "purpose": "report_pdf",
+                    "scope_type": "pos_config",
+                    "purpose": "pos_receipt",
+                    "pos_config_id": self.env["pos.config"].create(
+                        {"name": "Inari POS"}
+                    ).id,
                 }
             )
         )
-        revision = binding.action_create_revision(self.device, self.capability)
+        revision = binding.action_create_revision(self.printer, self.capability)
         values = {
             "company_id": self.company.id,
             "organization_id": self.organization.id,
             "site_id": self.site.id,
             "binding_revision_id": revision.id,
-            "device_id": self.device.id,
+            "device_id": self.printer.id,
             "agent_id": self.agent.id,
-            "origin_type": "report",
-            "origin": {"report_action": 1},
-            "document_kind": "report_pdf",
+            "origin_type": "pos",
+            "origin": {"pos_order": 1},
+            "document_kind": "receipt_image",
             "content_revision": "content-1",
             "copy_ordinal": 1,
             "origin_submission_key": "origin-1",
@@ -703,20 +728,3 @@ class TestInariDevices(TransactionCase):
             self.env["inari.print.intent"].sudo().submit(
                 dict(values, payload_fingerprint="fp-2")
             )
-
-    def test_cursor_keeps_high_water_mark(self):
-        cursor = (
-            self.env["inari.reconciliation.cursor"]
-            .sudo()
-            .create(
-                {
-                    "company_id": self.company.id,
-                    "organization_id": self.organization.id,
-                    "cursor": "cursor-1",
-                    "expires_at": fields.Datetime.now() + timedelta(days=90),
-                }
-            )
-        )
-        cursor.advance("cursor-2", 2)
-        cursor.advance("cursor-old", 1)
-        self.assertEqual(cursor.cursor, "cursor-2")

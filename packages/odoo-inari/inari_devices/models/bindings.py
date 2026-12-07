@@ -12,8 +12,6 @@ PURPOSES = {
     "pos_cash_drawer": "pos_config",
     "pos_scale": "pos_config",
     "pos_scanner": "pos_config",
-    "report_pdf": "site",
-    "stock_label": "site",
 }
 PURPOSE_OPERATIONS = {
     "pos_receipt": "receipt_image",
@@ -21,8 +19,6 @@ PURPOSE_OPERATIONS = {
     "pos_cash_drawer": "open_cash_drawer",
     "pos_scale": "scale_reading",
     "pos_scanner": "barcode_event",
-    "report_pdf": "report_pdf",
-    "stock_label": "label_document",
 }
 
 
@@ -42,7 +38,7 @@ class InariDeviceBinding(models.Model):
         "inari.site", required=True, ondelete="restrict", index=True
     )
     scope_type = fields.Selection(
-        [("pos_config", "POS configuration"), ("site", "Site")],
+        [("pos_config", "POS configuration")],
         required=True,
         index=True,
     )
@@ -133,12 +129,6 @@ class InariDeviceBinding(models.Model):
             if record.scope_type == "pos_config" and not record.pos_config_id:
                 raise ValidationError(
                     _("A POS configuration is required for this Binding.")
-                )
-            if record.scope_type == "site" and (
-                record.pos_config_id or record.pos_printer_id
-            ):
-                raise ValidationError(
-                    _("A Site Binding cannot reference a POS record.")
                 )
             if record.purpose != "pos_preparation" and record.pos_printer_id:
                 raise ValidationError(
@@ -413,157 +403,3 @@ class InariDeviceTestResult(models.Model):
 
     def write(self, vals):
         raise ValidationError(_("A Device Test Result is immutable."))
-
-
-class InariReportBinding(models.Model):
-    _name = "inari.report.binding"
-    _description = "Inari Report Binding"
-    _order = "company_id, site_id, id"
-
-    company_id = fields.Many2one(
-        "res.company",
-        required=True,
-        default=lambda self: self.env.company,
-        ondelete="restrict",
-        index=True,
-    )
-    site_id = fields.Many2one(
-        "inari.site", required=True, ondelete="restrict", index=True
-    )
-    report_action_id = fields.Many2one(
-        "ir.actions.report", required=True, ondelete="restrict"
-    )
-    report_route = fields.Selection(
-        [("manual", "Manual"), ("automatic", "Automatic")], required=True
-    )
-    purpose = fields.Selection(
-        [("report_pdf", "Report PDF"), ("stock_label", "Stock label")], required=True
-    )
-    binding_revision_id = fields.Many2one(
-        "inari.device.binding.revision", required=True, ondelete="restrict"
-    )
-    active = fields.Boolean(default=True, index=True)
-    state = fields.Selection(
-        [
-            ("active", "Active"),
-            ("attention", "Needs attention"),
-            ("disabled", "Disabled"),
-        ],
-        default="active",
-        index=True,
-    )
-
-    def init(self):
-        self.env.cr.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS inari_report_binding_active_route_idx "
-            "ON inari_report_binding (company_id, site_id, report_action_id, report_route) "
-            "WHERE active"
-        )
-
-    @api.constrains("binding_revision_id", "purpose", "company_id", "site_id")
-    def _check_revision(self):
-        for record in self:
-            revision = record.binding_revision_id
-            if (
-                revision.company_id != record.company_id
-                or revision.site_id != record.site_id
-            ):
-                raise ValidationError(
-                    _("The Report Binding scope must match its Binding Revision.")
-                )
-            if revision.binding_id.purpose != record.purpose:
-                raise ValidationError(
-                    _("The Report Binding Purpose must match its Device Binding.")
-                )
-
-    @api.model
-    def resolve_for_route(self, company, site, report_action, route, purpose):
-        binding = self.search(
-            [
-                ("company_id", "=", company.id),
-                ("site_id", "=", site.id),
-                ("report_action_id", "=", report_action.id),
-                ("report_route", "=", route),
-                ("purpose", "=", purpose),
-                ("active", "=", True),
-                ("state", "=", "active"),
-            ],
-            limit=1,
-        )
-        if not binding or binding.binding_revision_id.state != "active":
-            raise UserError(
-                _("No active Report Binding exists for this Site and route.")
-            )
-        return binding
-
-    def action_disable(self):
-        self.write({"active": False, "state": "disabled"})
-        return True
-
-
-class InariReportSequence(models.Model):
-    _name = "inari.report.sequence"
-    _description = "Inari report sequence summary"
-
-    company_id = fields.Many2one(
-        "res.company", required=True, ondelete="restrict", index=True
-    )
-    site_id = fields.Many2one(
-        "inari.site", required=True, ondelete="restrict", index=True
-    )
-    state = fields.Selection(
-        [("running", "Running"), ("complete", "Complete"), ("failed", "Failed")],
-        default="running",
-    )
-    accepted_count = fields.Integer(default=0)
-    pending_count = fields.Integer(default=0)
-    failed_count = fields.Integer(default=0)
-    message = fields.Char()
-    document_ids = fields.One2many("inari.report.sequence.document", "sequence_id")
-
-    def _reconcile(self):
-        for record in self:
-            documents = record.document_ids
-            record.write(
-                {
-                    "accepted_count": len(
-                        documents.filtered(lambda doc: doc.state == "accepted")
-                    ),
-                    "pending_count": len(
-                        documents.filtered(lambda doc: doc.state == "pending")
-                    ),
-                    "failed_count": len(
-                        documents.filtered(lambda doc: doc.state == "failed")
-                    ),
-                    "state": "complete"
-                    if not documents.filtered(lambda doc: doc.state == "pending")
-                    else "running",
-                }
-            )
-        return True
-
-
-class InariReportSequenceDocument(models.Model):
-    _name = "inari.report.sequence.document"
-    _description = "Inari report sequence document"
-
-    sequence_id = fields.Many2one(
-        "inari.report.sequence", required=True, ondelete="cascade"
-    )
-    company_id = fields.Many2one(
-        related="sequence_id.company_id",
-        store=True,
-        required=True,
-        index=True,
-        readonly=True,
-    )
-    source_model = fields.Char(required=True)
-    source_res_id = fields.Integer(required=True)
-    document_index = fields.Integer(required=True, default=0)
-    state = fields.Selection(
-        [("pending", "Pending"), ("accepted", "Accepted"), ("failed", "Failed")],
-        default="pending",
-        index=True,
-    )
-    print_intent_id = fields.Many2one("inari.print.intent", ondelete="restrict")
-    error_code = fields.Char()
