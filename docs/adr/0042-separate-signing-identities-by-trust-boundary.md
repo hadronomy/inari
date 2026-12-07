@@ -1,20 +1,17 @@
 ---
 status: accepted
-amended_by: ["0048"]
+amended_by: ["0048", "0050"]
 ---
 
 # Separate signing identities by trust boundary
 
-The system uses separate Ed25519 signing identities for Controller dispatch,
-Controller webhooks, each Agent's State Envelopes, each company's Pairing
-Assertions, each database's Compliance Exports, and each Controller
-environment's Recovery Points.
+The system uses separate Ed25519 signing identities for each Agent's State
+Envelopes, each company's Pairing Assertions, each database's Compliance
+Exports, and each Controller environment's Recovery Points.
+[ADR-0050](0050-remove-managed-work.md) removes the Controller dispatch and
+webhook identities with Managed Work.
 
-Dispatch and Agent State Envelopes use compact JWS over RFC 8785 canonical
-JSON. Webhooks use RFC 9421 HTTP Message Signatures with a content digest.
-
-Each webhook retry keeps its delivery identity and uses a fresh timestamp and
-signature.
+Agent State Envelopes use compact JWS over RFC 8785 canonical JSON.
 
 Each key record has one immutable purpose. The Controller exposes separate JWK
 sets at purpose-specific Interface endpoints. A public-key fingerprint cannot

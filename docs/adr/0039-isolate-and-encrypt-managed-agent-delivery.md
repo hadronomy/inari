@@ -1,6 +1,7 @@
 ---
-status: accepted
+status: superseded
 amended_by: ["0046", "0048"]
+superseded_by: ["0050"]
 ---
 
 # Isolate and encrypt managed Agent delivery
