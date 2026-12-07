@@ -4,6 +4,10 @@ Document preflight rejects invalid Report PDFs and Label Documents before the
 Agent creates a Print Job. Device authorization still checks the signed
 Binding Revision, Device Test, capability observation, and options digest.
 
+No client can submit a Report PDF or Label Document since Managed Work left the
+product ([ADR-0050](adr/0050-remove-managed-work.md)). The Python Agent keeps
+this code until the Rust Agent replaces it. This page describes that code.
+
 ## Report PDF
 
 The Linux worker requires `libseccomp`. It reads the source PDF from a pipe

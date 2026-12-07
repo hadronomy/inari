@@ -121,7 +121,7 @@ controller validates the invitation, protocol version, Ed25519 JWK, CSR
 signature, and CSR/JWK binding before it mints short-lived certificate bootstrap
 material.
 
-After enrollment, steady-state status, commands, results, and liveliness use
+After enrollment, steady-state status, events, errors, and liveliness use
 Zenoh over TLS with client certificates. The controller and router are separate
 workloads: the controller owns application policy; Zenoh owns data-plane routing.
 

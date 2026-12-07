@@ -115,8 +115,7 @@ state or subscribe to live events until the job reaches a terminal outcome.
 An Odoo adapter should map each upstream path deliberately:
 
 - POS receipt image → `receipt_image`;
-- server-rendered report → `pdf`;
-- label language or trusted device program → `raw`;
+- trusted device program → `raw`;
 - plain office or receipt text → `text`;
 - cash drawer, feed, cut, and test page → typed device commands.
 
@@ -124,7 +123,6 @@ Target a stable Inari `device_id`, include an idempotency key for retryable
 business actions, and treat the returned job as the source of execution state.
 Do not pass Odoo’s internal action object through as a permanent protocol.
 
-Server-side Odoo integrations call the controller API for managed work. POS and
-offline workflows use the local agent API so they remain available during a
-controller outage. Both paths converge on the same durable edge runtime and
-device identifiers.
+POS and back-office workflows use the local agent API, so they remain available
+during a controller outage. The controller only observes Agents and serves
+Inventory. It does not carry Device Work.
