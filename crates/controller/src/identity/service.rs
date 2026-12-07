@@ -623,8 +623,8 @@ mod tests {
             "inari_database": "production",
             "inari_company_id": "7",
             "inari_organization_id": "org_example",
-            "scope": "openid managed_work:write",
-            "inari_permissions": ["inventory:read", "managed_work:read"]
+            "scope": "openid inventory:write",
+            "inari_permissions": ["inventory:read"]
         });
         let token = encode(&header, &claims, &EncodingKey::from_ed_der(private_key.as_bytes()))
             .expect("test token should encode");
@@ -649,7 +649,7 @@ mod tests {
         assert!(
             !identity
                 .scopes
-                .contains("managed_work:write")
+                .contains("inventory:write")
         );
         assert!(
             authenticate_workload_token(
@@ -663,7 +663,7 @@ mod tests {
         for permissions in [
             Value::Null,
             json!([]),
-            json!(["inventory:read", "managed work:write"]),
+            json!(["inventory:read", "inventory write"]),
             json!([true]),
             json!(vec!["inventory:read"; 17]),
         ] {

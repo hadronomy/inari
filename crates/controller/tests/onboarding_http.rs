@@ -207,7 +207,6 @@ async fn test_app(issuer: Arc<RecordingIssuer>) -> (axum::Router, OnboardingServ
         ManagedGatewaySecurity {
             certificate_issuer: Some(issuer),
             router_admission: Some(admission),
-            ..Default::default()
         },
     );
     let app = http::router(&state)
@@ -285,19 +284,12 @@ fn enrollment_request() -> serde_json::Value {
         .verifying_key()
         .to_bytes();
     let digest = format!("{:x}", Sha256::digest(public));
-    let state = SigningKey::from_bytes(&[2; 32])
-        .verifying_key()
-        .to_bytes();
     json!({
         "protocol": ProtocolDescriptor::default(),
         "agent_id": format!("agt_{}", &digest[..24]),
         "key_id": format!("kid_{}", &digest[..12]),
         "public_jwk": {"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig",
             "kid": format!("kid_{}", &digest[..12]), "x": URL_SAFE_NO_PAD.encode(public)},
-        "dispatch_key": {"key_id": "dispatch_http", "kem": "dhkem_x25519_hkdf_sha256",
-            "public_key_base64url": URL_SAFE_NO_PAD.encode([42; 32])},
-        "state_signing_jwk": {"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig",
-            "kid": format!("agent_state_{:x}", Sha256::digest(state)), "x": URL_SAFE_NO_PAD.encode(state)},
         "csr_pem": CSR,
         "snapshot": {"generated_at": Utc::now(), "protocol": ProtocolDescriptor::default(),
             "service": {}, "runtime": {"inventory": {"devices": []}},

@@ -1,6 +1,6 @@
 use sea_orm::entity::prelude::*;
 
-use super::value::{StoredActions, StoredDispatchEncryptionKey, StoredJwk};
+use super::value::StoredJwk;
 
 #[sea_orm::model]
 #[derive(Clone, Debug, DeriveEntityModel)]
@@ -15,13 +15,9 @@ pub struct Model {
     pub jwk_thumbprint: String,
     #[sea_orm(column_type = "JsonBinary")]
     pub public_jwk: StoredJwk,
-    #[sea_orm(column_type = "JsonBinary", nullable)]
-    pub dispatch_key: Option<StoredDispatchEncryptionKey>,
     #[sea_orm(unique)]
     pub namespace: String,
     pub protocol_version: String,
-    #[sea_orm(column_type = "JsonBinary")]
-    pub controller_actions: StoredActions,
     pub enrolled_at: DateTimeWithTimeZone,
     pub last_enrolled_at: DateTimeWithTimeZone,
     #[sea_orm(belongs_to, from = "site_id", to = "site_id")]

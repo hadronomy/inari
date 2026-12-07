@@ -118,18 +118,9 @@ fn access_control(verified: &VerifiedPolicy) -> Value {
                 "publications",
                 vec!["put"],
                 vec!["ingress"],
-                vec!["presence/agent", "status/latest", "results/*", "events/*", "errors/*"],
+                vec!["presence/agent", "status/latest", "events/*", "errors/*"],
             ),
             ("presence", vec!["liveliness_token"], vec!["ingress"], vec!["presence/agent"]),
-            ("subscription", vec!["declare_subscriber"], vec!["ingress"], vec!["commands/live/**"]),
-            ("delivery", vec!["put"], vec!["egress"], vec!["commands/live/**"]),
-            ("query", vec!["query"], vec!["ingress"], vec!["commands/history", "state/commit"]),
-            (
-                "reply",
-                vec!["reply", "declare_queryable"],
-                vec!["egress"],
-                vec!["commands/history", "state/commit"],
-            ),
         ];
         let mut agent_rules = Vec::new();
         for (suffix, messages, flows, paths) in definitions {

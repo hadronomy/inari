@@ -1,31 +1,23 @@
-use axum::extract::{DefaultBodyLimit, Extension, State};
-use axum::http::header::LOCATION;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::extract::{Extension, State};
+use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use axum_extra::TypedHeader;
 use axum_extra::headers::Authorization;
 use axum_extra::headers::authorization::Bearer;
-use controller_domain::audit::{
-    AuditAction, AuditContext, AuditEvent, AuditEventDraft, AuditOutcome, AuditResource,
-};
+use controller_domain::audit::{AuditContext, AuditEvent};
 use controller_domain::onboarding::InvitationId;
 use controller_domain::protocol::{
     AgentDetail, AgentId, AgentSummary, DeviceSummary, EnrollmentRequest, EnrollmentResponse,
-    JobId, JobList, JobRecord, JobRequest, ManagedWorkId, ManagedWorkPreflightRequest,
-    ManagedWorkPreflightResult, ManagedWorkRecord, ManagedWorkSubmission,
     OrganizationWorkloadScope, SiteId, SiteSummary, WorkloadInventory,
 };
 use controller_web::InvitationPreview;
 use tower_http::request_id::RequestId;
 
-use super::extract::{ApiJson, ApiPath, ApiQuery, IdempotencyKey};
+use super::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::error::AppError;
 use crate::identity::{Permission, Principal, WorkloadPrincipal};
 use crate::state::AppState;
-
-const MANAGED_WORK_BODY_LIMIT: usize = 15 * 1024 * 1024;
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
@@ -36,17 +28,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/agents/{agent_id}", get(get_agent))
         .route("/agents/{agent_id}/credential-retirement", put(retire_agent_credentials))
         .route("/agents/{agent_id}/devices", get(list_devices))
-        .route("/agents/{agent_id}/jobs", get(list_jobs).post(create_job))
-        .route("/jobs/{job_id}", get(get_job))
-        .route("/jobs/{job_id}/cancellation", put(cancel_job))
         .route("/workload/inventory", get(get_workload_inventory))
-        .route("/managed-work/preflight", post(preflight_managed_work))
-        .route(
-            "/managed-work",
-            post(submit_managed_work).layer(DefaultBodyLimit::max(MANAGED_WORK_BODY_LIMIT)),
-        )
-        .route("/managed-work/{managed_work_id}", get(get_managed_work))
-        .route("/managed-work/by-idempotency-key", get(find_managed_work))
         .route("/audit-events", get(list_audit_events))
 }
 
@@ -84,82 +66,6 @@ async fn retire_agent_credentials(
         .retire_agent_credentials(&agent_id, &audit)
         .await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn preflight_managed_work(
-    principal: WorkloadPrincipal,
-    State(state): State<AppState>,
-    ApiJson(request): ApiJson<ManagedWorkPreflightRequest>,
-) -> Result<Json<ManagedWorkPreflightResult>, AppError> {
-    principal.require("managed_work:write")?;
-    principal.require_scope(&request.scope)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    state
-        .managed_gateway()
-        .preflight_managed_work(request)
-        .await
-        .map(Json)
-}
-
-async fn submit_managed_work(
-    principal: WorkloadPrincipal,
-    State(state): State<AppState>,
-    idempotency_key: IdempotencyKey,
-    request_id: Option<Extension<RequestId>>,
-    ApiJson(request): ApiJson<ManagedWorkSubmission>,
-) -> Result<Response, AppError> {
-    principal.require("managed_work:write")?;
-    principal.require_scope(&request.work.scope)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    let managed_work_id = idempotency_key.managed_work_id(&request.work.scope.organization_id)?;
-    let idempotency_key = idempotency_key.as_str().to_owned();
-    let organization_id = request
-        .work
-        .scope
-        .organization_id
-        .clone();
-    let receipt = state
-        .managed_gateway()
-        .submit_managed_work(managed_work_id, idempotency_key, request)
-        .await?;
-    state
-        .managed_gateway()
-        .record_audit_event(AuditEventDraft {
-            organization_id,
-            actor_id: principal.identity().actor_id.clone(),
-            action: AuditAction::ManagedWorkSubmitted,
-            resource: AuditResource::ManagedWork {
-                managed_work_id: receipt.managed_work_id.clone(),
-            },
-            outcome: AuditOutcome::Succeeded,
-            request_id: request_id_value(request_id),
-        })
-        .await?;
-    accepted_managed_work(receipt)
-}
-
-async fn get_managed_work(
-    principal: WorkloadPrincipal,
-    State(state): State<AppState>,
-    ApiPath(managed_work_id): ApiPath<ManagedWorkId>,
-) -> Result<Json<ManagedWorkRecord>, AppError> {
-    principal.require("managed_work:read")?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    let record = state
-        .managed_gateway()
-        .managed_work(&managed_work_id)
-        .await?;
-    principal.require_scope(&record.scope)?;
-    Ok(Json(record))
-}
-
-async fn find_managed_work(
-    principal: WorkloadPrincipal,
-    state: State<AppState>,
-    idempotency_key: IdempotencyKey,
-) -> Result<Json<ManagedWorkRecord>, AppError> {
-    let managed_work_id = idempotency_key.managed_work_id(&principal.identity().organization_id)?;
-    get_managed_work(principal, state, ApiPath(managed_work_id)).await
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -250,99 +156,6 @@ async fn list_devices(
         .map(Json)
 }
 
-async fn get_job(
-    principal: Principal,
-    State(state): State<AppState>,
-    ApiPath(job_id): ApiPath<JobId>,
-) -> Result<Json<JobRecord>, AppError> {
-    principal.require(Permission::FleetRead)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    state
-        .managed_gateway()
-        .job(&job_id)
-        .await
-        .map(Json)
-}
-
-async fn list_jobs(
-    principal: Principal,
-    State(state): State<AppState>,
-    ApiPath(agent_id): ApiPath<AgentId>,
-) -> Result<Json<JobList>, AppError> {
-    principal.require(Permission::FleetRead)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    state
-        .managed_gateway()
-        .list_jobs(&agent_id)
-        .await
-        .map(Json)
-}
-
-async fn create_job(
-    principal: Principal,
-    State(state): State<AppState>,
-    ApiPath(agent_id): ApiPath<AgentId>,
-    idempotency_key: IdempotencyKey,
-    request_id: Option<Extension<RequestId>>,
-    ApiJson(request): ApiJson<JobRequest>,
-) -> Result<Response, AppError> {
-    principal.require(Permission::JobsWrite)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    let job_id = idempotency_key.job_id(&agent_id)?;
-    let receipt = state
-        .managed_gateway()
-        .enqueue_job(&agent_id, job_id, request)
-        .await?;
-    state
-        .managed_gateway()
-        .record_audit_event(AuditEventDraft {
-            organization_id: state
-                .loaded_config()
-                .settings
-                .organization
-                .id
-                .clone(),
-            actor_id: principal.identity().actor_id.clone(),
-            action: AuditAction::JobCreated,
-            resource: AuditResource::Job { job_id: receipt.job_id.clone() },
-            outcome: AuditOutcome::Succeeded,
-            request_id: request_id_value(request_id),
-        })
-        .await?;
-    accepted_job(receipt)
-}
-
-async fn cancel_job(
-    principal: Principal,
-    State(state): State<AppState>,
-    ApiPath(job_id): ApiPath<JobId>,
-    request_id: Option<Extension<RequestId>>,
-) -> Result<Response, AppError> {
-    principal.require(Permission::JobsWrite)?;
-    let _permit = state.acquire_inari_api_permit().await?;
-    let receipt = state
-        .managed_gateway()
-        .cancel_job(&job_id)
-        .await?;
-    state
-        .managed_gateway()
-        .record_audit_event(AuditEventDraft {
-            organization_id: state
-                .loaded_config()
-                .settings
-                .organization
-                .id
-                .clone(),
-            actor_id: principal.identity().actor_id.clone(),
-            action: AuditAction::JobCancellationRequested,
-            resource: AuditResource::Job { job_id },
-            outcome: AuditOutcome::Succeeded,
-            request_id: request_id_value(request_id),
-        })
-        .await?;
-    accepted_job(receipt)
-}
-
 fn request_id_value(request_id: Option<Extension<RequestId>>) -> Option<String> {
     request_id.and_then(|Extension(request_id)| {
         request_id
@@ -351,30 +164,6 @@ fn request_id_value(request_id: Option<Extension<RequestId>>) -> Option<String> 
             .ok()
             .map(str::to_owned)
     })
-}
-
-fn accepted_job(receipt: controller_domain::protocol::JobReceipt) -> Result<Response, AppError> {
-    let location = HeaderValue::from_str(&format!("/api/inari/v1/jobs/{}", receipt.job_id))
-        .map_err(|source| {
-            AppError::internal("job_location", "The job resource location is invalid.")
-                .with_source(source)
-        })?;
-    Ok((StatusCode::ACCEPTED, [(LOCATION, location)], Json(receipt)).into_response())
-}
-
-fn accepted_managed_work(
-    receipt: controller_domain::protocol::ManagedWorkReceipt,
-) -> Result<Response, AppError> {
-    let location =
-        HeaderValue::from_str(&format!("/api/inari/v1/managed-work/{}", receipt.managed_work_id))
-            .map_err(|source| {
-            AppError::internal(
-                "managed_work_location",
-                "The Managed Work resource location is invalid.",
-            )
-            .with_source(source)
-        })?;
-    Ok((StatusCode::ACCEPTED, [(LOCATION, location)], Json(receipt)).into_response())
 }
 
 async fn enroll(

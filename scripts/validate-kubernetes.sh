@@ -84,7 +84,7 @@ reject_managed_values() {
   local case_name="$1"
   shift
   if helm template inari "${CHART}" \
-    --values "${CHART}/ci/managed-work-values.yaml" \
+    --values "${CHART}/ci/managed-gateway-values.yaml" \
     "$@" >"${workspace}/invalid-${case_name}.log" 2>&1; then
     printf 'chart accepted invalid managed values: %s\n' "${case_name}" >&2
     exit 1
@@ -103,26 +103,10 @@ reject_managed_values no-signing-secret --set-string managedGateway.routerPolicy
 reject_managed_values too-many-routers --set zenoh.replicas=33
 
 if helm template inari "${CHART}" \
-  --values "${CHART}/ci/managed-work-values.yaml" \
+  --values "${CHART}/ci/managed-gateway-values.yaml" \
   --set-string managedGateway.certificate.stepCa.rootFingerprint=invalid \
   >"${workspace}/invalid-ca-pin.log" 2>&1; then
   printf 'chart accepted step-ca without a SHA-256 root fingerprint\n' >&2
-  exit 1
-fi
-
-if helm template inari "${CHART}" \
-  --values "${CHART}/ci/managed-work-values.yaml" \
-  --set server.maxBodySizeBytes=1048576 \
-  >"${workspace}/invalid-managed-body-limit.log" 2>&1; then
-  printf 'chart accepted managed dispatch with an insufficient request body limit\n' >&2
-  exit 1
-fi
-
-if helm template inari "${CHART}" \
-  --values "${CHART}/ci/managed-work-values.yaml" \
-  --set managedGateway.enabled=false \
-  >"${workspace}/invalid-managed-dispatch.log" 2>&1; then
-  printf 'chart accepted managed dispatch with the managed gateway disabled\n' >&2
   exit 1
 fi
 
@@ -144,13 +128,13 @@ kube-linter lint "${workspace}/helm-${CURRENT_KUBERNETES_VERSION}.yaml"
 for kubernetes_version in "${MINIMUM_KUBERNETES_VERSION}" "${CURRENT_KUBERNETES_VERSION}"; do
   helm template inari "${CHART}" \
     --namespace inari \
-    --values "${CHART}/ci/managed-work-values.yaml" \
+    --values "${CHART}/ci/managed-gateway-values.yaml" \
     --kube-version "${kubernetes_version}" \
-    >"${workspace}/managed-work.yaml"
+    >"${workspace}/managed-gateway.yaml"
   kubeconform -strict -summary -kubernetes-version "${kubernetes_version}" \
-    "${workspace}/managed-work.yaml"
+    "${workspace}/managed-gateway.yaml"
 done
-kube-linter lint "${workspace}/managed-work.yaml"
+kube-linter lint "${workspace}/managed-gateway.yaml"
 
 helm template inari "${CHART}" \
   --namespace inari \
@@ -177,7 +161,7 @@ PYTHON
 
 helm template inari "${CHART}" \
   --namespace inari \
-  --values "${CHART}/ci/managed-work-values.yaml" \
+  --values "${CHART}/ci/managed-gateway-values.yaml" \
   --show-only templates/configmap.yaml \
   | yq --unwrapScalar '.data["inari-server.toml"]' \
   >"${workspace}/managed-server.toml"
@@ -188,21 +172,23 @@ import tomllib
 for path, enabled in zip(sys.argv[1:], (False, True), strict=True):
     with open(path, "rb") as source:
         managed = tomllib.load(source)["managed_gateway"]
-    assert managed["dispatch"]["enabled"] is enabled
-    assert ("managed_work:dispatch" in managed["controller_actions"]) is enabled
+    assert managed["enabled"] is enabled
+    assert "dispatch" not in managed
+    assert "controller_actions" not in managed
+    assert "payload_protection" not in managed
     if not enabled:
         assert managed["enabled"] is False
         assert managed["onboarding"]["enabled"] is False
         assert managed["certificate"]["mode"] == "none"
 PYTHON
 
-yq --output-format json --no-doc '.' "${workspace}/managed-work.yaml" \
-  | jq --slurp '.' >"${workspace}/managed-work.json"
-python3 "${ROOT}/scripts/check-router-chart.py" "${workspace}/managed-work.json" inari
+yq --output-format json --no-doc '.' "${workspace}/managed-gateway.yaml" \
+  | jq --slurp '.' >"${workspace}/managed-gateway.json"
+python3 "${ROOT}/scripts/check-router-chart.py" "${workspace}/managed-gateway.json" inari
 
 for router_count in 1 12 32; do
   helm template contract "${CHART}" --namespace router-contract \
-    --values "${CHART}/ci/managed-work-values.yaml" \
+    --values "${CHART}/ci/managed-gateway-values.yaml" \
     --set zenoh.replicas="${router_count}" \
     | yq --output-format json --no-doc '.' \
     | jq --slurp '.' >"${workspace}/router-count-${router_count}.json"

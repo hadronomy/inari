@@ -2,9 +2,7 @@ use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
-use controller::{
-    AppConfig, ConfigError, DeploymentEnvironment, LoadedConfig, LogFormat, ZenohMode,
-};
+use controller::{AppConfig, DeploymentEnvironment, LoadedConfig, LogFormat, ZenohMode};
 
 const OPENBAO_CONNECTION_FIELDS: [(&str, &str); 7] = [
     ("address", "https://openbao.test"),
@@ -87,7 +85,6 @@ fn environment_overrides_cover_every_nested_field() {
             "INARI_SERVER_MANAGED_GATEWAY__DATA_PLANE__CONNECT_ENDPOINTS".into(),
             "tls/controller.test:7447".into(),
         ),
-        ("INARI_SERVER_MANAGED_GATEWAY__PAYLOAD_PROTECTION__ENABLED".into(), "true".into()),
         ("INARI_SERVER_OPENBAO__ADDRESS".into(), "https://openbao.test".into()),
         ("INARI_SERVER_OPENBAO__KUBERNETES_ROLE".into(), "controller-test".into()),
         ("INARI_SERVER_ZENOH__ENABLED".into(), "true".into()),
@@ -265,13 +262,6 @@ fn environment_overrides_cover_every_nested_field() {
         128
     );
     assert!(loaded.settings.zenoh.enabled);
-    assert!(
-        loaded
-            .settings
-            .managed_gateway
-            .payload_protection
-            .enabled
-    );
     assert_eq!(
         loaded
             .settings
@@ -328,16 +318,7 @@ fn environment_rejects_non_router_zenoh_modes() {
 }
 
 #[test]
-fn toml_rejects_openbao_connection_fields_in_payload_protection() {
-    for (field, value) in OPENBAO_CONNECTION_FIELDS {
-        let source = format!("[managed_gateway.payload_protection]\n{field} = {value:?}\n");
-        let error = toml::from_str::<AppConfig>(&source).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains(&format!("unknown field `{field}`"))
-        );
-    }
+fn toml_reads_openbao_connection_fields() {
     let source = OPENBAO_CONNECTION_FIELDS
         .iter()
         .map(|(field, value)| format!("{field} = {value:?}\n"))
@@ -351,26 +332,4 @@ fn toml_rejects_openbao_connection_fields_in_payload_protection() {
         Some("controller")
     );
     assert_eq!(config.openbao.request_timeout, Duration::from_secs(5));
-}
-
-#[test]
-fn environment_rejects_openbao_connection_fields_in_payload_protection() {
-    for (field, value) in OPENBAO_CONNECTION_FIELDS {
-        let result = LoadedConfig::load_from_environment_map(HashMap::from([(
-            format!(
-                "INARI_SERVER_MANAGED_GATEWAY__PAYLOAD_PROTECTION__{}",
-                field.to_ascii_uppercase()
-            ),
-            value.into(),
-        )]));
-        let error = result.unwrap_err();
-        let ConfigError::Deserialize { source } = &error else {
-            panic!("unexpected configuration error: {error}");
-        };
-        assert!(
-            source
-                .to_string()
-                .contains(&format!("unknown field `{field}`"))
-        );
-    }
 }
