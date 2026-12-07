@@ -12,6 +12,6 @@
     "build": "tsdown src/index.ts --dts --format esm"
   },
   "dependencies": {
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   }
 }
