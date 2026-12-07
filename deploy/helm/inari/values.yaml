@@ -145,7 +145,7 @@ http:
 
 observability:
   format: json
-  filter: inari_server=info,tower_http=info,axum=info
+  filter: controller=info,tower_http=info,axum=info
   includeTargets: true
   includeThreadIds: false
   includeThreadNames: false

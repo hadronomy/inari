@@ -1,0 +1,46 @@
+[package]
+name              = "controller-web"
+version.workspace = true
+
+authors.workspace     = true
+description.workspace = true
+edition.workspace     = true
+license.workspace     = true
+publish.workspace     = true
+repository.workspace  = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+controller-domain = { path = "../controller-domain", optional = true }
+leptos.workspace = true
+leptos_axum = { workspace = true, optional = true }
+leptos_meta.workspace = true
+leptos_router.workspace = true
+http.workspace = true
+qrcode.workspace = true
+serde.workspace = true
+server_fn.workspace = true
+thiserror.workspace = true
+tracing = { workspace = true, optional = true }
+tower-sessions = { workspace = true, optional = true }
+url.workspace = true
+wasm-bindgen-futures = { workspace = true, optional = true }
+web-sys = { workspace = true, optional = true }
+
+[features]
+default = []
+hydrate = ["dep:wasm-bindgen-futures", "dep:web-sys", "leptos/hydrate"]
+ssr = [
+  "dep:controller-domain",
+  "dep:leptos_axum",
+  "dep:tracing",
+  "dep:tower-sessions",
+  "leptos/ssr",
+  "leptos_meta/ssr",
+  "leptos_router/ssr",
+]

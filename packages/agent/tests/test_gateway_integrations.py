@@ -331,7 +331,7 @@ async def test_enrollment_can_be_authorized_by_provider_without_controller_token
     if installed_certificate:
         fixture = (
             Path(__file__).resolve().parents[3]
-            / "crates/inari-gateway/tests/fixtures/enrollment/wrong-san.cert.pem"
+            / "crates/controller-domain/tests/fixtures/enrollment/wrong-san.cert.pem"
         )
         certificate_path.write_bytes(fixture.read_bytes())
     identity_service = AgentIdentityService(

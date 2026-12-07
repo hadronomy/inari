@@ -140,8 +140,8 @@ Leptos never handles them.
 
 ## Implementation map
 
-- `crates/inari-server/src/http/routes/api/zenoh.rs` adapts HTTP requests;
-- `crates/inari-server/src/zenoh/rest` implements selector, encoding, query,
+- `crates/controller/src/http/routes/api/zenoh.rs` adapts HTTP requests;
+- `crates/controller/src/zenoh/rest` implements selector, encoding, query,
   write, subscription, and liveliness behavior;
 - `ZenohSupervisor` owns connection, reconnect, cancellation, and shutdown;
 - request handlers borrow the current session generation rather than creating a
@@ -150,7 +150,7 @@ Leptos never handles them.
 The `fake_device` example provides a local smoke test:
 
 ```sh
-cargo run -p inari-server --example fake_device -- \
+cargo run -p controller --example fake_device -- \
   --namespace iot/v1/agents/agt_123
 ```
 

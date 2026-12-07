@@ -16,13 +16,13 @@ managed wire contract also need the [gateway protocol](../docs/gateway_protocol.
 - `crates/inari-agent-client` — typed local API, protected identity, and event
   stream boundary;
 - `crates/inari-device-center` — native GPUI application, setup, and tray;
-- `crates/inari-server` — Axum composition root, configuration, and concrete
+- `crates/controller` — Axum composition root, configuration, and concrete
   Zenoh adapter;
-- `crates/inari-gateway` — controller domain, protocol, security, and
+- `crates/controller-domain` — controller domain, protocol, security, and
   repositories;
-- `crates/inari-migration` — embedded PostgreSQL migrations;
-- `crates/inari-web` — shared Leptos routes, components, and server functions;
-- `crates/inari-web-frontend` — browser hydration entry point;
+- `crates/controller-migration` — embedded PostgreSQL migrations;
+- `crates/controller-web` — shared Leptos routes, components, and server functions;
+- `crates/controller-hydrate` — browser hydration entry point;
 - `deploy/helm/inari` and `deploy/kustomize/inari` — Kubernetes distribution;
 - `deploy/windows` — Device Center packaging and signing;
 - `tooling` — Tegami configuration and release plugins.

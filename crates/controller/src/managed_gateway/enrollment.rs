@@ -1,0 +1,261 @@
+use std::collections::BTreeSet;
+use std::str::FromStr;
+
+use controller_domain::certificate::CertificateRequest;
+use controller_domain::onboarding::InvitationCode;
+use controller_domain::protocol::{
+    AgentId, AgentManagedScope, CertificateProvisioning, CertificateTrust, ControllerInfo,
+    DataPlane, DataPlaneAuth, DataPlaneAuthKind, DataPlaneKind, DataPlaneTls,
+    EnrollmentPermissions, EnrollmentRequest, EnrollmentResponse, ProtocolVersion, Serialization,
+    SessionMode, StepCaEnrollment,
+};
+use controller_domain::security::{
+    validate_dispatch_key, validate_identity, validate_state_signing_key,
+};
+use controller_domain::{
+    AgentEnrollmentRecord, GatewayError, GatewayResult, InvitationAttemptLimit, PreparedEnrollment,
+};
+
+use super::ManagedGatewayController;
+use crate::config::ManagedGatewayCertificateMode;
+use crate::error::{AppError, AppResult};
+use crate::zenoh::KeyExpression;
+
+impl ManagedGatewayController {
+    pub async fn enroll(
+        &self,
+        bearer_token: Option<&str>,
+        request: EnrollmentRequest,
+    ) -> AppResult<EnrollmentResponse> {
+        self.ensure_enabled()?;
+        if request.key_id.trim().is_empty() {
+            return Err(AppError::bad_request("Enrollment key_id is required."));
+        }
+        let identity = validate_identity(
+            &request.agent_id,
+            &request.key_id,
+            &request.public_jwk,
+            &request.csr_pem,
+        )?;
+        validate_dispatch_key(&request.dispatch_key)?;
+        validate_state_signing_key(&request.state_signing_jwk, &identity.public_key)?;
+
+        let selected_protocol_version = self.select_protocol_version(&request)?;
+        let namespace = self.namespace_for_agent(request.agent_id.as_str())?;
+        let connect_endpoints = self.data_plane_connect_endpoints()?;
+        let code = self.invitation_code(bearer_token)?;
+        let csr_fingerprint = identity.csr_fingerprint.clone();
+        let enrollment = AgentEnrollmentRecord {
+            agent_id: request.agent_id.clone(),
+            organization_id: self.inner.organization.id.clone(),
+            site_id: self
+                .inner
+                .organization
+                .default_site_id
+                .clone(),
+            key_id: request.key_id.clone(),
+            jwk_thumbprint: identity.jwk_thumbprint,
+            public_jwk: request.public_jwk.clone(),
+            dispatch_key: request.dispatch_key.clone(),
+            state_signing_jwk: request.state_signing_jwk.clone(),
+            namespace: namespace.clone(),
+            protocol_version: selected_protocol_version.clone(),
+            controller_actions: self
+                .inner
+                .config
+                .controller_actions
+                .clone(),
+            csr_fingerprint: identity.csr_fingerprint,
+        };
+        let onboarding = &self.inner.config.onboarding;
+        let PreparedEnrollment { value: certificate, enrolled_at } = self
+            .inner
+            .store
+            .repository()?
+            .enroll_agent(
+                &code,
+                enrollment,
+                &request.snapshot,
+                InvitationAttemptLimit {
+                    window: onboarding.failed_attempt_window,
+                    max_failures: onboarding.max_failed_attempts,
+                },
+                || self.certificate_payload(&request.agent_id, &csr_fingerprint),
+            )
+            .await?;
+
+        self.router_admission(request.agent_id.as_str())
+            .await?;
+        Ok(EnrollmentResponse {
+            selected_protocol_version,
+            controller: ControllerInfo {
+                name: self
+                    .inner
+                    .config
+                    .controller_name
+                    .clone(),
+                instance_id: self
+                    .inner
+                    .config
+                    .controller_instance_id
+                    .clone(),
+            },
+            permissions: EnrollmentPermissions {
+                controller_actions: self
+                    .inner
+                    .config
+                    .controller_actions
+                    .clone(),
+            },
+            data_plane: DataPlane {
+                kind: DataPlaneKind::Zenoh,
+                session_mode: SessionMode::Client,
+                connect_endpoints,
+                namespace,
+                serialization: Serialization::Json,
+                auth: DataPlaneAuth { kind: DataPlaneAuthKind::Mtls },
+                tls: DataPlaneTls {
+                    close_link_on_expiration: self
+                        .inner
+                        .config
+                        .data_plane
+                        .close_link_on_expiration,
+                },
+            },
+            certificate,
+            managed_dispatch: self
+                .inner
+                .security
+                .as_ref()
+                .map(|security| {
+                    security
+                        .dispatch_signer
+                        .enrollment(AgentManagedScope {
+                            organization_id: self.inner.organization.id.clone(),
+                            site_id: self
+                                .inner
+                                .organization
+                                .default_site_id
+                                .clone(),
+                            agent_id: request.agent_id.clone(),
+                        })
+                }),
+            enrolled_at,
+        })
+    }
+
+    fn invitation_code(&self, bearer_token: Option<&str>) -> AppResult<InvitationCode> {
+        let Some(token) = bearer_token else {
+            return Err(AppError::forbidden("Enrollment requires an invitation credential."));
+        };
+        if !self.inner.config.onboarding.enabled {
+            return Err(AppError::service_unavailable(
+                "Invitation enrollment is not enabled on this controller.",
+            ));
+        }
+        Ok(token.parse()?)
+    }
+
+    fn select_protocol_version(&self, request: &EnrollmentRequest) -> AppResult<ProtocolVersion> {
+        let supported_by_agent = request
+            .protocol
+            .supported_versions
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        self.inner
+            .config
+            .supported_protocol_versions
+            .iter()
+            .find(|version| supported_by_agent.contains(*version))
+            .cloned()
+            .ok_or_else(|| {
+                AppError::bad_request(
+                    "Agent does not support any configured gateway protocol version.",
+                )
+            })
+    }
+
+    fn data_plane_connect_endpoints(&self) -> AppResult<Vec<String>> {
+        if self
+            .inner
+            .config
+            .data_plane
+            .connect_endpoints
+            .is_empty()
+        {
+            return Err(AppError::service_unavailable(
+                "Managed gateway data-plane connect endpoints are not configured.",
+            ));
+        }
+        Ok(self
+            .inner
+            .config
+            .data_plane
+            .connect_endpoints
+            .clone())
+    }
+
+    fn namespace_for_agent(&self, agent_id: &str) -> AppResult<String> {
+        let prefix = KeyExpression::from_str(
+            self.inner
+                .config
+                .data_plane
+                .namespace_prefix
+                .trim_end_matches('/'),
+        )
+        .map_err(|source| AppError::bad_request(format!("Invalid namespace prefix: {source}")))?;
+        prefix
+            .join(agent_id)
+            .map(|key| key.to_string())
+            .map_err(|source| AppError::bad_request(format!("Invalid agent namespace: {source}")))
+    }
+
+    fn certificate_payload(
+        &self,
+        agent_id: &AgentId,
+        csr_fingerprint: &str,
+    ) -> GatewayResult<Option<CertificateProvisioning>> {
+        let certificate = &self.inner.config.certificate;
+        match certificate.mode {
+            ManagedGatewayCertificateMode::None => Ok(None),
+            ManagedGatewayCertificateMode::StepCa => {
+                let base_url = certificate
+                    .step_ca_base_url
+                    .as_ref()
+                    .ok_or_else(|| {
+                        GatewayError::Unavailable("step-ca base URL is not configured.".into())
+                    })?
+                    .to_string();
+                let authorized_sans = vec![format!("urn:inari:{agent_id}")];
+                let bootstrap_auth = self
+                    .inner
+                    .certificate_issuer
+                    .as_ref()
+                    .ok_or_else(|| {
+                        GatewayError::Unavailable("step-ca token issuer is unavailable.".into())
+                    })?
+                    .issue(&CertificateRequest {
+                        agent_id: agent_id.clone(),
+                        authorized_sans: authorized_sans.clone(),
+                        csr_fingerprint: csr_fingerprint.to_owned(),
+                    })?;
+                Ok(Some(CertificateProvisioning::StepCa {
+                    enrollment: StepCaEnrollment {
+                        base_url,
+                        trust: CertificateTrust {
+                            root_fingerprint: certificate
+                                .step_ca_root_fingerprint
+                                .clone(),
+                        },
+                        bootstrap_auth: Some(bootstrap_auth),
+                        subject: Some(agent_id.to_string()),
+                        authorized_sans,
+                        requires_mutual_tls_after_issuance: certificate
+                            .requires_mutual_tls_after_issuance,
+                    },
+                }))
+            },
+        }
+    }
+}

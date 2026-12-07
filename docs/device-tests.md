@@ -164,7 +164,7 @@ Test without previous evidence or activation.
 
 ## Controller record contract
 
-The Controller uses typed records from `inari_gateway::device_authority`.
+The Controller uses typed records from `controller_domain::device_authority`.
 `CanonicalRecord` validates each record and retains its immutable RFC 8785
 payload and SHA-256 digest. Only Authority Revision, Driver Profile,
 Hardware Certification Matrix Row, and Binding Revision implement
@@ -185,7 +185,7 @@ Revision requires matching Passed evidence and current certification records.
 The shared [conformance vectors](../contracts/device-authority.test-vectors.json)
 contain only test keys and test hardware facts. The
 [Agent generator](../packages/agent/tests/support/device_authority_vectors.py)
-and [Rust tests](../crates/inari-gateway/tests/device_authority_contract.rs)
+and [Rust tests](../crates/controller-domain/tests/device_authority_contract.rs)
 verify all six signature purposes at zero, millisecond, and microsecond
 precision. Observation vectors also cover Unicode, control characters,
 whitespace, and an empty reason. The Agent drift test rejects a stale vector file.

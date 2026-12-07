@@ -1955,6 +1955,130 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f67855af358fcb20fac58f9d714c94e2b228fe5694c1c9b4ead4a366343eda1b"
 
 [[package]]
+name = "controller"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "aes-gcm",
+ "axum",
+ "axum-extra",
+ "axum-server",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "config 0.14.1",
+ "controller-domain",
+ "controller-migration",
+ "controller-web",
+ "ed25519-dalek",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hpke",
+ "html-escape",
+ "http",
+ "http-body",
+ "human-panic",
+ "humantime-serde",
+ "inari-router",
+ "jsonwebtoken",
+ "leptos",
+ "leptos_axum",
+ "mime",
+ "openidconnect",
+ "rand_core 0.6.4",
+ "rcgen",
+ "reqwest 0.13.4",
+ "sea-orm",
+ "secrecy 0.10.3",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.10.9",
+ "sqlx",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.18",
+ "time",
+ "tokio",
+ "tokio-stream",
+ "toml 0.8.23",
+ "tower",
+ "tower-http",
+ "tower-sessions",
+ "tower-sessions-sqlx-store",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "usage-rs",
+ "zenoh",
+ "zeroize",
+]
+
+[[package]]
+name = "controller-domain"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "data-encoding",
+ "ed25519-dalek",
+ "getrandom 0.3.4",
+ "hex",
+ "jsonwebtoken",
+ "sea-orm",
+ "secrecy 0.10.3",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.18",
+ "url",
+ "x509-parser",
+]
+
+[[package]]
+name = "controller-hydrate"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "console_error_panic_hook",
+ "controller-web",
+ "getrandom 0.3.4",
+ "leptos",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "controller-migration"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "sea-orm-migration",
+]
+
+[[package]]
+name = "controller-web"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "controller-domain",
+ "http",
+ "leptos",
+ "leptos_axum",
+ "leptos_meta",
+ "leptos_router",
+ "qrcode",
+ "serde",
+ "server_fn",
+ "thiserror 2.0.18",
+ "tower-sessions",
+ "tracing",
+ "url",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4832,36 +4956,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inari-gateway"
-version = "0.1.0-alpha.1"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "data-encoding",
- "ed25519-dalek",
- "getrandom 0.3.4",
- "hex",
- "jsonwebtoken",
- "sea-orm",
- "secrecy 0.10.3",
- "serde",
- "serde_json",
- "serde_json_canonicalizer",
- "sha2 0.10.9",
- "subtle",
- "thiserror 2.0.18",
- "url",
- "x509-parser",
-]
-
-[[package]]
-name = "inari-migration"
-version = "0.1.0-alpha.1"
-dependencies = [
- "sea-orm-migration",
-]
-
-[[package]]
 name = "inari-router"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -4894,100 +4988,6 @@ dependencies = [
  "x509-parser",
  "zenoh",
  "zeroize",
-]
-
-[[package]]
-name = "inari-server"
-version = "0.1.0-alpha.1"
-dependencies = [
- "aes-gcm",
- "axum",
- "axum-extra",
- "axum-server",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "config 0.14.1",
- "ed25519-dalek",
- "futures-util",
- "getrandom 0.3.4",
- "hex",
- "hpke",
- "html-escape",
- "http",
- "http-body",
- "human-panic",
- "humantime-serde",
- "inari-gateway",
- "inari-migration",
- "inari-router",
- "inari-web",
- "jsonwebtoken",
- "leptos",
- "leptos_axum",
- "mime",
- "openidconnect",
- "rand_core 0.6.4",
- "rcgen",
- "reqwest 0.13.4",
- "sea-orm",
- "secrecy 0.10.3",
- "serde",
- "serde_json",
- "serde_json_canonicalizer",
- "sha2 0.10.9",
- "sqlx",
- "subtle",
- "tempfile",
- "thiserror 2.0.18",
- "time",
- "tokio",
- "tokio-stream",
- "toml 0.8.23",
- "tower",
- "tower-http",
- "tower-sessions",
- "tower-sessions-sqlx-store",
- "tracing",
- "tracing-subscriber",
- "url",
- "usage-rs",
- "zenoh",
- "zeroize",
-]
-
-[[package]]
-name = "inari-web"
-version = "0.1.0-alpha.1"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "http",
- "inari-gateway",
- "leptos",
- "leptos_axum",
- "leptos_meta",
- "leptos_router",
- "qrcode",
- "serde",
- "server_fn",
- "thiserror 2.0.18",
- "tower-sessions",
- "tracing",
- "url",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "inari-web-frontend"
-version = "0.1.0-alpha.1"
-dependencies = [
- "console_error_panic_hook",
- "getrandom 0.3.4",
- "inari-web",
- "leptos",
- "wasm-bindgen",
 ]
 
 [[package]]
