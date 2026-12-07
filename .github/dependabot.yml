@@ -4,9 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # A release younger than a week has not had time to be yanked or flagged.
+    # Match registry.global-min-publish-age: a release younger than three days
+    # has not had time to be yanked or flagged.
     cooldown:
-      default-days: 7
+      default-days: 3
     groups:
       cargo:
         patterns: ["*"]
@@ -16,7 +17,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 7
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]

@@ -1,7 +1,8 @@
-# Resolve only releases that have been public for a week, so a compromised or
-# yanked release has time to be caught before it reaches Cargo.lock.
+# Resolve only releases that have been public for three days, so a compromised
+# or yanked release has time to be caught before it reaches Cargo.lock. The
+# window is short so the rewrite can follow fast-moving crates such as iroh.
 [registry]
-global-min-publish-age = "7 days"
+global-min-publish-age = "3 days"
 
 [env]
 # Keep direct `cargo run` builds aligned with cargo-leptos' generated asset names.
