@@ -12,8 +12,8 @@ Key Registration uses one local channel with operating-system peer checks.
 Windows uses a named pipe with an explicit DACL, an owner pinned to the
 Agent's own service SID (`NT SERVICE\InariAgent`), remote-client rejection, and
 first-instance protection. The Agent keeps running as LocalService, so no other
-LocalService process can own the pipe. Stage 1 must show that the MSIX packaged
-service receives this service SID before the channel ships. The Agent
+LocalService process can own the pipe. The packaged service already runs with
+an unrestricted service SID, so this needs no package change. The Agent
 admits the client by its MSIX package identity. Linux uses a Unix socket in an
 Agent-owned directory with group-only access, and checks the client binary
 through `SO_PEERPIDFD`. macOS uses a Unix socket in a protected directory and
