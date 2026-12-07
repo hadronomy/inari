@@ -1,6 +1,12 @@
 # Inari Odoo integration design
 
-Status: accepted architecture. Shared understanding is complete.
+Status: accepted architecture, amended by
+[ADR-0050](adr/0050-remove-managed-work.md).
+
+ADR-0050 removes Managed Work, Managed Payloads, Dispatch Envelopes, Report
+Bindings, Controller webhooks, the Recovery Fence, and Controller commands to
+Agents. Sections on those parts no longer describe the product. The ADR and
+[CONTEXT.md](../CONTEXT.md) take precedence over this document.
 
 This document records accepted product decisions for the Inari Odoo Addon. The
 [research record](./odoo-inari-integration-research.md) contains the supporting

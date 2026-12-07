@@ -33,16 +33,23 @@ These parts stay:
 - Release Sets and Decommission Runs
   ([ADR-0043](0043-use-durable-scoped-decommission-runs.md)).
 
-The Python Agent keeps its disabled managed dispatch code until the cutover
-deletes the whole Python Agent
-([ADR-0045](0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)). An
-earlier removal needs a schema migration on the production Agent for code that
-the cutover deletes anyway.
+The Zenoh wire changes in the same release. The Controller and the Python Agent
+both drop the dispatch key, the Agent State signing key, Controller commands,
+command history, and Agent State commits. Enrollment carries only the transport
+identity key. Until the iroh cutover, the Controller reads Inventory and health
+from Zenoh status snapshots. The deployed Agent and Controller are test
+targets, so they upgrade together and keep no compatibility path.
 
-This supersedes ADR-0020, ADR-0028, ADR-0033, ADR-0035, ADR-0036, ADR-0039,
-and ADR-0041. It amends ADR-0042, which loses the Controller dispatch and
-webhook signing identities; ADR-0046, which carries Agent State Envelopes only;
-and ADR-0048, which loses the X-Wing envelope KEM.
+The Python Agent keeps its report PDF and label document code, which nothing
+can reach after this change, and the Device Authority purposes for them. The
+cutover deletes the whole Python Agent
+([ADR-0045](0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)), so a
+deeper removal now is work on code that goes anyway.
+
+This supersedes ADR-0020, ADR-0028, ADR-0031, ADR-0033, ADR-0035, ADR-0036,
+ADR-0039, and ADR-0041. It amends ADR-0042, which loses the Controller dispatch
+and webhook signing identities; ADR-0046, which carries Agent State Envelopes
+only; and ADR-0048, which loses the X-Wing envelope KEM.
 
 The rejected alternative kept Managed Work and moved it to iroh in stage 6.
 That carries the full cost above for a path that production never enabled.

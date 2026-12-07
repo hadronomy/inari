@@ -7,8 +7,9 @@ Python agent in this repository.
 The agent always connects outward:
 
 - HTTPS handles invitation preview and enrollment;
-- Zenoh carries status, commands, results, events, replay, and liveliness after
-  enrollment.
+- Zenoh carries status, events, errors, and liveliness after enrollment.
+
+The Controller sends nothing to the Agent over Zenoh. It observes the Agent.
 
 The local HTTP API used by Odoo and Device Center is a separate boundary and is
 not part of this protocol.
@@ -36,8 +37,6 @@ Each agent keeps a persistent logical and cryptographic identity:
 - `agent_id` — stable managed agent identifier;
 - `key_id` — identifier for the signing key;
 - `public_jwk` — Ed25519 public key in OKP JWK form;
-- `dispatch_key` — X25519 public key used to seal Managed Device Work for this
-  Agent;
 - `csr_pem` — PKCS#10 request signed by that key;
 
 During enrollment the controller MUST:
@@ -121,19 +120,6 @@ Content-Type: application/json
     "kid": "kid_123",
     "x": "..."
   },
-  "dispatch_key": {
-    "key_id": "dispatch_0123456789abcdef",
-    "kem": "dhkem_x25519_hkdf_sha256",
-    "public_key_base64url": "..."
-  },
-  "state_signing_jwk": {
-    "kty": "OKP",
-    "crv": "Ed25519",
-    "alg": "EdDSA",
-    "use": "sig",
-    "kid": "agent_state_<sha256-of-raw-public-key>",
-    "x": "..."
-  },
   "csr_pem": "-----BEGIN CERTIFICATE REQUEST-----\n...\n-----END CERTIFICATE REQUEST-----\n",
   "snapshot": {
     "generated_at": "2026-07-15T10:00:00Z",
@@ -147,28 +133,18 @@ Content-Type: application/json
 }
 ```
 
-`agent_id`, `key_id`, `public_jwk`, `dispatch_key`, `state_signing_jwk`, `csr_pem`,
-and `snapshot` are required. The snapshot describes the Agent’s observed state and capabilities.
-It never grants permissions to the Controller. The Agent keeps the dispatch
-private key in its protected secret store. The Controller stores only the public
-key.
+`agent_id`, `key_id`, `public_jwk`, `csr_pem`, and `snapshot` are required.
+Unknown fields are rejected. The snapshot describes the Agent’s observed state
+and capabilities. It never grants permissions to the Controller.
 
-`state_signing_jwk` registers the separate Ed25519 Agent State signing key.
-Its `kid` is `agent_state_` followed by the lowercase SHA-256 digest of the
-32-byte public key. The Agent stores its private key in protected storage.
-A storage failure or corrupt key stops enrollment. The Agent never replaces
-a corrupt key or sends a private JWK field.
+The Controller retains each registered transport identity key with its owner,
+public-key thumbprint, and first registration time. Enrollment cannot assign a
+registered key to another Agent; that request returns `409`.
 
-The Controller retains each registered Agent verification key with its owner,
-purpose, public-key thumbprint, and first registration time. Enrollment cannot
-assign a registered key to another Agent or another purpose. Registration of a
-new state key preserves the previous public key. The state key must differ from
-the Agent transport identity.
-
-Protocol `2026-10-03` requires this field. Upgrade the Agent and Controller
-together, apply the Controller migrations, and enroll each Agent with a new
-invitation. Cached enrollment without the current state-key identity is invalid.
-The migration registers existing Agent transport keys before new enrollments.
+Migration `m20261207_223037_remove_managed_work` deletes the dispatch and Agent
+State keys and permits only the `transport_identity` purpose. Upgrade the Agent
+and Controller together. An Agent that still sends `dispatch_key` or
+`state_signing_jwk` fails enrollment.
 
 All API errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem
 details with `Content-Type: application/problem+json`.
@@ -206,7 +182,7 @@ the complete inventory.
 - `identity_digest` is the lowercase SHA-256 digest of the UTF-8 Agent identity
   stable key. The Agent MUST NOT publish that raw stable key.
 - `capabilities` contains distinct discovery values: `raw`, `text`, `documents`,
-  or `cash_drawer`. These values do not authorize Managed Device Work.
+  or `cash_drawer`. These values do not authorize Device Work.
 - `metadata` contains at most 16 KiB of serialized JSON.
 
 The list contains at most 1,024 Devices. Names contain 1–1,024 UTF-8 bytes and
@@ -252,10 +228,7 @@ Recovery Point and its Release Set.
 
 The migration clears derived Device rows with unverified identity fingerprints.
 Current Agent snapshots rebuild them. It preserves invitations, publications,
-and Print Audit Records. Managed Work retains its immutable Device identity
-after the current Device Projection disappears.
-Managed dispatch remains disabled until its authority
-and Recovery Point acceptance gates pass.
+and Print Audit Records.
 
 ### Response
 
@@ -265,15 +238,6 @@ and Recovery Point acceptance gates pass.
   "controller": {
     "name": "Acme Inari Controller",
     "instance_id": "controller-01"
-  },
-  "permissions": {
-    "controller_actions": [
-      "system:read",
-      "devices:read",
-      "events:read",
-      "jobs:cancel",
-      "commands:execute"
-    ]
   },
   "data_plane": {
     "kind": "zenoh",
@@ -308,7 +272,6 @@ and Recovery Point acceptance gates pass.
 The response rules are:
 
 - `selected_protocol_version` is required and must have been advertised;
-- `permissions.controller_actions` is the controller’s authority at the agent;
 - `data_plane.kind` is `zenoh` and `session_mode` is `client`;
 - `connect_endpoints` and `namespace` identify the managed data plane;
 - `certificate` is optional, but a `step_ca` value contains one cohesive
@@ -340,8 +303,8 @@ stays `created`, and the Agent can send the same request again.
 
 The enrollment fingerprint is the SHA-256 digest of the
 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) form of the validated facts:
-Agent ID, key ID, CSR fingerprint, transport and state key thumbprints, dispatch
-key, Organization, Site, protocol version, namespace, and Controller actions.
+Agent ID, key ID, CSR fingerprint, transport key thumbprint, Organization,
+Site, protocol version, and namespace.
 The enrollment time and the snapshot are not part of the fingerprint.
 
 When the Agent does not receive the response, it can send the same request
@@ -398,8 +361,7 @@ require fresh enrollment. Concurrent enrollment callers share one request, and a
 superseded response MUST NOT consume a newer invitation.
 
 Every data-plane operation requires a current certificate lifecycle result.
-Validation failure closes an existing session before publication or Device Work.
-Commands from a superseded enrollment MUST NOT execute under the new enrollment.
+Validation failure closes an existing session before publication.
 Certificate renewal opens a new session with the renewed certificate.
 
 The controller mints the one-time CA token only after it has verified the
@@ -433,15 +395,13 @@ The controller assigns one namespace per agent. With
 | --- | --- |
 | Agent presence | `iot/v1/agents/agt_123/presence/agent` |
 | Latest status | `iot/v1/agents/agt_123/status/latest` |
-| Live command | `iot/v1/agents/agt_123/commands/live/{command_id}` |
-| Command replay query | `iot/v1/agents/agt_123/commands/history` |
-| Command result | `iot/v1/agents/agt_123/results/{command_id}` |
 | Runtime event | `iot/v1/agents/agt_123/events/{message_id}` |
-| Signed Print Job commit query | `iot/v1/agents/agt_123/state/commit` |
 | Agent error | `iot/v1/agents/agt_123/errors/{message_id}` |
 
 The agent holds a liveliness token at `{namespace}/presence/agent`. Presence is
-an observation, not a delivery guarantee or replay mechanism.
+an observation, not a delivery guarantee or replay mechanism. The router admits
+only these Agent publications and the liveliness token. It drops every other
+key.
 
 The optional HTTP compatibility route exposes the same keyspace directly:
 
@@ -453,22 +413,20 @@ It does not replace native Zenoh traffic. The typed Inari API exposes controller
 resources such as `GET /api/inari/v1/agents/{agent_id}` separately; an agent
 detail includes the latest durable status observed by the controller.
 
-## Managed Work admission
+## Inventory read
 
-The Odoo backend uses a separate HTTPS workload API for report and label
-admission:
+The Odoo backend reads Inventory over a separate HTTPS workload API:
 
-| Operation | Route |
-| --- | --- |
-| Check the target and get its dispatch key | `POST /api/inari/v1/managed-work/preflight` |
-| Submit sealed work | `POST /api/inari/v1/managed-work` |
-| Read durable state | `GET /api/inari/v1/managed-work/{managed_work_id}` |
+```http
+GET /api/inari/v1/workload/inventory
+Authorization: Bearer <oidc-workload-access-token>
+```
 
-These routes accept an OIDC workload access token. The token must use the
+The route accepts an OIDC workload access token. The token must use the
 configured workload audience. It must contain `inari_database`,
-`inari_company_id`, `inari_organization_id`, and an `inari_permissions` array. Write routes
-require `managed_work:write`. The read route requires `managed_work:read`. Each
-request must match the database, company, and Organization in the token.
+`inari_company_id`, `inari_organization_id`, and an `inari_permissions` array
+with `inventory:read`. The request must match the database, company, and
+Organization in the token.
 
 The identity issuer assigns `inari_permissions` to an approved workload
 identity. OAuth request scopes select the audience and provider behavior. They
@@ -476,96 +434,13 @@ cannot grant Inari permissions. Missing, empty, or malformed permission arrays
 are rejected. The array contains at most 16 ASCII permission names, each with
 at most 64 bytes and no whitespace or control characters.
 
-`GET /api/inari/v1/workload/inventory` requires `inventory:read`. It returns
-`scope`, `organization_name`, `observed_at`, `sites`, `agents`, and `devices`.
-The scope comes from the authenticated identity. It has no request parameters.
-One read-only PostgreSQL snapshot supplies all records and its observation time.
-Each collection has a 2,000-record limit. Overflow rejects the whole response.
-Device identities are unique within their Agent. Inventory does not authorize
-Device Work or claim Hardware Certification.
-
-Preflight checks the durable Agent and Device scope, online state, print
-capability, and current dispatch key. A ready result fixes the work deadline,
-idempotency deadline, payload media type, and dispatch key before Odoo renders
-the document.
-
-Submission requires `Idempotency-Key` and sends one PDF or Label Document over
-HTTPS. The Payload Fingerprint covers the Contract Major, operation, Device ID,
-media type, exact document bytes, canonical options, and resolved work deadline.
-The Controller checks this full fingerprint against the preflight deadline.
-Changing the fingerprint during replay is a conflict.
-
-The Controller signs and seals the Agent dispatch with HPKE. It encrypts the
-pending dispatch at rest with a per-payload key protected by OpenBao Transit.
-Protected payload, fingerprints, Binding claim, scope, deadlines, and state commit
-in one transaction. Plaintext document bytes remain in memory during admission.
-The PDF plaintext limit is 10 MiB. The Label Document plaintext limit is 2 MiB.
-Queue admission returns HTTP 429 when the Agent or Organization limit is full.
-
-## Commands
-
-Every controller command has:
-
-- a transport `message_id`;
-- a stable `command_id` used for idempotency;
-- a monotonically increasing per-agent `sequence`;
-- an optional `issued_at` time;
-- a discriminating `type`.
-
-Managed document delivery uses `controller.command.dispatch_device_work`.
-The dispatch contains signed Managed Device Work inside an HPKE envelope addressed
-to the Agent dispatch key. It names a stable Device ID and a Report Binding.
-
-Authenticated data binds the Agent, Organization, Site, Managed Work, sequence,
-Dispatch Epoch, Payload Fingerprint, and deadlines. `expires_at` limits the
-dispatch credential. `work_expires_at` fixes the Device Work deadline and uses UTC
-with six fractional digits. The dispatch credential cannot outlive Device Work.
-The Agent fingerprints and admits work with `work_expires_at`; a shorter dispatch
-credential lifetime does not shorten the admitted Print Job deadline.
-
-Upgrade the Controller, Agent, and submitting clients together for this contract.
-Stop new admissions before the upgrade. The Controller migration refuses active
-pending or dispatching work until it finishes or expires. It then deletes retained
-payloads, marks expired pending work `Expired`, and marks expired dispatching work
-`RecoveryUncertain`. Historical fingerprints remain unchanged. Records with the
-old document-only fingerprint cannot reconcile against full Device Work evidence;
-the upgrade does not infer a Print Job outcome or authorize another print.
-
-### Execute a device command
-
-```json
-{
-  "type": "controller.command.execute_device_command",
-  "message_id": "msg_101",
-  "command_id": "cmd_101",
-  "sequence": 106,
-  "issued_at": "2026-07-15T10:06:00Z",
-  "payload": {
-    "target": { "device_id": "dev_123" },
-    "command": { "kind": "cut_paper", "mode": "partial" },
-    "metadata": { "source": "controller" }
-  }
-}
-```
-
-Supported device commands are `open_cash_drawer`, `print_test_page`,
-`feed_lines`, `feed_dots`, and `cut_paper`. The agent validates their bounds and
-checks the granted `commands:execute` authority before dispatch.
-
-### Cancel a job
-
-```json
-{
-  "type": "controller.command.cancel_job",
-  "message_id": "msg_102",
-  "command_id": "cmd_102",
-  "sequence": 107,
-  "issued_at": "2026-07-15T10:07:00Z",
-  "job_id": "job_123"
-}
-```
-
-Controllers MUST target one stable `device_id`.
+The response contains `scope`, `organization_name`, `observed_at`, `sites`,
+`agents`, and `devices`. The scope comes from the authenticated identity. It
+has no request parameters. One read-only PostgreSQL snapshot supplies all
+records and its observation time. Each collection has a 2,000-record limit.
+Overflow rejects the whole response. Device identities are unique within their
+Agent. Inventory does not authorize Device Work or claim Hardware
+Certification. Odoo pulls; the Controller never calls Odoo.
 
 ## Agent publications
 
@@ -573,22 +448,13 @@ The agent publishes a discriminated message for each outcome:
 
 - `agent.status.snapshot` — current service, security, runtime, capability, and
   inventory state;
-- `agent.command.accepted` — accepted command and resulting local job, when one
-  exists;
-- `agent.command.rejected` — stable error code and safe detail;
 - `agent.runtime.event` — local job or device event;
 - `agent.error` — managed transport or execution failure.
 
 Each publication has a stable `message_id`. The Agent persists publications
-before sending them. Signed Print Job observations require a Controller storage
-receipt before the Agent marks them sent. Other publications become sent after
-Zenoh accepts the publish; these do not have end-to-end storage receipts.
-
-For Managed Work, unsigned `agent.command.accepted` and `agent.command.rejected`
-publications are informational. The Controller MUST NOT use them to change
-Managed Work or its dispatch state, or to delete a Managed Payload. Acceptance
-requires a verified Agent State Envelope. A rejection receipt does not prove
-that durable Agent acceptance did not occur.
+in its outbox before sending them. A publication becomes sent after Zenoh
+accepts the publish. There is no end-to-end storage receipt. The Controller
+stores publications idempotently by `message_id`.
 
 ### Operator selection
 
@@ -600,137 +466,13 @@ the selection. The Agent reads selection changes without a runtime restart.
 It checks pending Device and local job events again before publication. Events
 for unselected Devices leave the outbox without a delivery record.
 
-New Controller Device actions MUST target a selected Device. New Managed Device
-Work checks selection before staging and again before durable Agent acceptance.
-An unselected Device returns `permission_denied` before staging. Withdrawal
-during staging aborts admission with `capability_changed` and creates no Print Job.
-Recovery applies the same check before it completes a staged admission.
-
-An exact accepted Retry MUST retain its original result after selection changes.
-Accepted Controller work retains its audit events. Selection does not grant a
-Device Capability, replace Device Test evidence, or change Local Device Work.
-
-### Signed Print Job observations
-
-For a managed Print Job, `agent.runtime.event` uses `resource_kind: "print_job"`.
-Its `resource_id` and top-level `job_id` identify the public Print Job.
-The event payload contains `state_envelope`, an attached compact JWS signed with
-the registered Agent State key. Its protected header uses `alg: "EdDSA"`, the
-registered `kid`, and `typ: "application/inari-agent-state+jws"`.
-The signed payload uses RFC 8785 canonical JSON.
-
-Each envelope contains the Agent ID, Agent Boot ID, Dispatch Epoch,
-reconciliation session ID, envelope ID, and observation and issue times.
-The envelope sequence and durable state sequence use the local Print Job journal
-position. The nested `job` contains the public Print Job and Print Intent IDs,
-Managed Work ID, Device ID, Print Origin, state, state version, lifecycle times,
-contract version, and optional error or Output Evidence.
-The Payload Fingerprint uses the `sha256:<lowercase-hex>` form.
-`output_confirmed` requires `device`, `spooler`, or `transport` Output Evidence.
-Missing or unknown evidence is rejected. The evidence level must meet the
-Driver Profile contract used at admission.
-
-The Agent commits each signed publication and its journal cursor in one SQLite
-transaction. A restart preserves the exact pending envelope. Historical events
-retain their original state and state version. The projection can recover an
-admitted Print Job even when its command acceptance reply was not recorded.
-
-Managed replies, signed observations, and projection cursors are bound to the
-original Agent, Organization, and Site. An enrollment change does not send pending
-managed publications to the new recipient. Migration `20260906_0015` adds this
-scope to existing managed replies from their stored dispatch command.
-
-The Agent sends each signed publication as the JSON payload of a Zenoh query to
-`{namespace}/state/commit`. The request is limited to 128 KiB. The Controller
-returns a JSON receipt only after it commits the verified observation:
-
-```json
-{
-  "contract_major": 1,
-  "message_id": "ase_example",
-  "state_envelope_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-}
-```
-
-The digest covers the exact UTF-8 compact JWS. The Agent requires the same query
-key, message ID, digest, and contract version. An absent or invalid receipt leaves
-the publication pending. Retries keep the original message and envelope. A lost
-reply after commit therefore causes an idempotent retry, not another print.
-Migration `20260906_0016` requeues previously sent signed observations once, so
-transport-only delivery does not become an assumed storage receipt.
-
-The managed router permits incoming state commit queries and outgoing receipts.
-It rejects Agent declarations and replies on this key. Deploy this policy with
-the Controller and Agent update. Receipt trust depends on the authenticated
-router connection and these direction-specific permissions.
-
-The Controller verifies the envelope with the registered State key for the
-authenticated Agent. It checks the signed scope, Print Intent, Device, Report
-Binding, Payload Fingerprint, and deadline against Managed Work before recording
-the observation. Transport identity keys cannot sign Agent State.
-
-The Managed Work response includes `print_job_observation` when verified evidence
-exists. This field contains the parsed `observation` and original `state_envelope`
-for independent signature verification. Managed Work remains `accepted` while
-the nested Print Job state describes physical execution.
-
-A valid observation proves Agent acceptance even if the command acceptance reply
-was lost. The Controller records the observation, stops dispatch, and deletes the
-protected payload in one transaction. Lower state versions cannot replace the
-current projection. A changed snapshot at the same state version is a conflict.
-Terminal states remain immutable, including `outcome_unknown`.
-
-Migration `m20260906_223031_store_agent_state_observations` adds the current
-projection and signed observation history. It also requires each Agent Print Job
-ID to identify one Managed Work record. Existing Managed Work has no observation
-until the Controller receives verified Agent evidence.
-
-Enrollment retires the previous verification key for each purpose in the same
-transaction that registers its replacement. Retirement is permanent. A retired
-Agent State key can verify an exact observation already stored before retirement.
-It cannot introduce another observation, including one with a backdated timestamp.
-
-Migration `m20261002_223032_retire_agent_verification_keys` adds the retirement
-timestamp and permits one active key per Agent and purpose. It retires earlier
-keys. If existing Agent State keys share the latest registration time, it retires
-all ambiguous keys. The Agent must enroll with a new key before fresh evidence
-can enter the Controller.
-
-## Replay and reconnect
-
-Live delivery is not sufficient. The agent persists the last applied controller
-sequence and, after reconnecting, queries:
-
-```text
-{namespace}/commands/history?from_sequence=<last_applied_sequence + 1>
-```
-
-The controller returns commands after that sequence in order. The agent applies
-the recovered commands idempotently before relying on the live subscription.
-
-`command_id` prevents duplicate execution. `sequence` establishes replay order.
-`message_id` identifies transport publications. These identifiers are not
-interchangeable.
-
-## Permissions
-
-The current controller-action vocabulary is:
-
-- `system:read`
-- `devices:read`
-- `events:read`
-- `jobs:cancel`
-- `commands:execute`
-
-These values constrain what the controller may ask the agent to do. Agent
-capability advertisement describes what the software supports; it never grants
-the controller an action.
+Selection does not grant a Device Capability, replace Device Test evidence, or
+change Local Device Work.
 
 ## Payload size
 
-Device commands contain no document bytes. Managed Device Work uses its own
-bounded, encrypted payload contract. Command replay never carries document
-content.
+Publications contain no document bytes. Runtime events and errors carry
+identifiers, states, and safe details only.
 
 ## Controller compatibility
 
@@ -740,11 +482,9 @@ A compatible controller:
 - authenticates and transactionally consumes one-use credentials;
 - selects an advertised protocol version;
 - verifies JWK, CSR, and certificate identity binding;
-- returns typed permissions, Zenoh endpoints, namespace, and step-ca bootstrap
-  material;
-- publishes commands with stable IDs and ordered sequence numbers;
-- answers command-history queries;
+- returns Zenoh endpoints, namespace, and step-ca bootstrap material;
 - consumes typed agent publications from the assigned namespace;
+- sends no commands to the agent;
 - protects the data plane with TLS and agent client certificates;
 - keeps `/api` responses JSON or Zenoh-compatible and outside the Leptos
   fallback.

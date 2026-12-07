@@ -109,8 +109,8 @@ Router Supervisor. The Controller must refresh policies before their expiry.
 ## Controller admission
 
 The Controller derives a complete policy from its Organization's Agent records.
-An Agent requires a dispatch key, its current transport identity key, and an
-active Agent State key. Retired keys cannot authorize admission.
+An Agent requires its current transport identity key. A retired key cannot
+authorize admission.
 
 PostgreSQL serializes generation allocation across Controller replicas. A policy
 binds its authority revision and a digest of the fleet, Router management
@@ -127,22 +127,21 @@ current readiness within twenty seconds. Partial acknowledgment closes admission
 A mutation during those requests prevents the old policy from being acknowledged.
 
 Enrollment returns its certificate bootstrap data only after Router admission.
-A lost response uses the exact invitation retry contract. Managed Work preflight,
-admission, and dispatch also require current admission. The admission transaction
-holds a shared policy lock and rechecks the authority, Agent keys, policy expiry,
-and acknowledgment age. An admission proof expires within ten seconds. Command
-enqueue and replay hold the same shared lock and recheck the proof before commit.
+A lost response uses the exact invitation retry contract. The admission
+transaction holds a shared policy lock and rechecks the authority, Agent keys,
+policy expiry, and acknowledgment age. An admission proof expires within ten
+seconds.
 
 The `router_policy` readiness component starts unavailable, becomes ready after
 complete acknowledgment, and becomes degraded after a failure or proof expiry.
-Managed admission remains closed while this component is unavailable.
+Enrollment remains closed while this component is unavailable.
 
 `PUT /api/inari/v1/agents/{agent_id}/credential-retirement` requires enrollment
 management permission in the configured Organization. It retires the Agent's
-active verification keys, revokes its enrolled invitations, and records one audit
+active transport identity key, revokes its enrolled invitations, and records one audit
 event. It then applies the complete policy to every Router. HTTP 204 proves that
 all Routers acknowledged the removal. HTTP 503 leaves retirement committed and
-requires an idempotent retry. Key history remains available for signed evidence.
+requires an idempotent retry. Key history remains available for audit.
 
 The Controller uses only the configured management CA, client certificate, and
 private key. Each request reads those files. Content changes replace the HTTP
@@ -159,12 +158,8 @@ namespace prefix. Each Agent receives only these permissions in its namespace:
 
 | Flow | Messages | Paths |
 | --- | --- | --- |
-| Ingress | `put` | `presence/agent`, `status/latest`, `results/*`, `events/*`, `errors/*` |
+| Ingress | `put` | `presence/agent`, `status/latest`, `events/*`, `errors/*` |
 | Ingress | `liveliness_token` | `presence/agent` |
-| Ingress | `declare_subscriber` | `commands/live/**` |
-| Egress | `put` | `commands/live/**` |
-| Ingress | `query` | `commands/history`, `state/commit` |
-| Egress | `reply`, `declare_queryable` | `commands/history`, `state/commit` |
 
 All other messages are denied. Removing an Agent from a new policy closes its
 old connection before the new policy can receive an acknowledgment. A new
@@ -213,7 +208,7 @@ verifies the official executable's SHA-256 digest before this contract runs.
 Controller CI also runs a real management mTLS contract and isolated PostgreSQL
 contracts. These cover concurrent generation allocation, partial or incorrect
 acknowledgments, a key mutation during management I/O, credential retirement,
-atomic enrollment, and Managed Work replay.
+and atomic enrollment.
 
 The [Router image contract](../deploy/router/README.md) runs the packaged
 Supervisor and stock Router together. It uses separate management and data-plane
