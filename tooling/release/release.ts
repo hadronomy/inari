@@ -27,7 +27,15 @@ export function createRelease({ versionPr, plugins = [] }: ReleaseOptions = {}):
   return tegami({
     conventionalCommits: true,
     // The server crates ship as container images, and the npm workspace is tooling.
-    ignore: [/^npm:/, /^cargo:controller/, "cargo:inari-router"],
+    // The Agent links the last three, so they have no release of their own.
+    ignore: [
+      /^npm:/,
+      /^cargo:controller/,
+      "cargo:inari-router",
+      "cargo:contract",
+      "cargo:key-registration",
+      "cargo:sdk",
+    ],
     groups: {
       edge: { prerelease: "alpha", syncBump: true, syncGitTag: true },
       "controller-chart": { syncGitTag: true },
@@ -36,6 +44,7 @@ export function createRelease({ versionPr, plugins = [] }: ReleaseOptions = {}):
       "pip:inari": { group: "edge" },
       "pip:inari-brand": { group: "edge" },
       "pip:inari-print-contracts": { group: "edge" },
+      "cargo:inari": { group: "edge" },
       "cargo:inari-agent-client": { group: "edge" },
       "cargo:inari-device-center": { group: "edge" },
       "msix:inari-device-center": { group: "edge" },

@@ -1,0 +1,30 @@
+[package]
+name = "inari"
+version = "1.20.0-alpha.14"
+authors.workspace = true
+description = "The Inari Agent and its command line"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+contract.workspace = true
+getrandom = { workspace = true, features = ["std"] }
+iroh.workspace = true
+irpc.workspace = true
+key-registration.workspace = true
+sdk.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+usage = { package = "usage-rs", version = "6" }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"

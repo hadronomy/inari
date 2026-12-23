@@ -40,6 +40,7 @@ bytes = "1.10"
 chrono = { version = "0.4.42", features = ["clock", "serde"] }
 config = "0.14"
 console_error_panic_hook = "0.1"
+contract = { path = "crates/contract" }
 data-encoding = "2"
 directories = "6"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem", "rand_core", "zeroize"] }
@@ -57,7 +58,11 @@ human-panic = "2.0.8"
 humantime-serde = "1.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 jsonwebtoken = { version = "10.4", default-features = false, features = ["rust_crypto", "use_pem"] }
+key-registration = { path = "crates/key-registration" }
 keyring = "4"
+interprocess = { version = "2.4.11", features = ["tokio"] }
+iroh = { version = "1.7", default-features = false, features = ["tls-aws-lc-rs"] }
+irpc = "1.0"
 leptos = { version = "0.8", features = ["nonce"] }
 leptos_axum = "0.8"
 leptos_meta = { version = "0.8", features = ["nonce"] }
@@ -66,6 +71,7 @@ mime = "0.3"
 openidconnect = { version = "4.0", default-features = false, features = ["reqwest", "rustls-tls"] }
 open = "5"
 pkcs8 = { version = "0.10", features = ["pem"] }
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 progenitor = "=0.14.0"
 progenitor-client = "=0.14.0"
 qrcode = "0.14"
@@ -79,6 +85,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 rust-embed = "8"
 rustls = { version = "0.23.39", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+sdk = { path = "crates/sdk" }
 secrecy = "0.10"
 service-manager = "=0.11.0"
 windows-sys = { version = "0.61.2", features = [
