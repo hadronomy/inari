@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use contract::admin::{ALPN, AdminEvent, AdminRequest, GetReadiness, Readiness, Subscribe};
 use contract::loopback_endpoint;
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Connection, EndpointClosed};
 use iroh::{Endpoint, SecretKey};
 use irpc::Client;
 use irpc::channel::mpsc;
@@ -48,6 +48,11 @@ impl Session {
 
     pub(super) async fn close(&self) {
         self.endpoint.close().await;
+    }
+
+    /// Completes when `close` starts.
+    pub(super) fn closed(&self) -> EndpointClosed {
+        self.endpoint.closed()
     }
 
     async fn connection(&self) -> Result<Connection, AdminError> {

@@ -53,16 +53,22 @@ impl Events {
         let stream = session.subscribe().await?;
         let (sender, receiver) = mpsc::channel(BUFFER);
         let driver = tokio::spawn(async move {
-            // The only error is a caller that dropped the receiver.
-            let _ = drive(&session, stream, &sender).await;
+            // A closed session looks like a lost connection, so without this limit
+            // the driver would reconnect forever. The only error is a caller that
+            // dropped the receiver.
+            let _ = session
+                .closed()
+                .run_until(drive(&session, stream, &sender))
+                .await;
         });
         Ok(Self { receiver, _driver: AbortOnDropHandle::new(driver) })
     }
 
     /// Waits for the next event.
     ///
-    /// An error is final, because it needs a change by the user. The stream then
-    /// returns `None`. Dropping the future loses no event.
+    /// An error is final, because it needs a change by the user. The stream
+    /// returns `None` after an error, and after [`Agent::close`](super::Agent::close).
+    /// Dropping the future loses no event.
     pub async fn next(&mut self) -> Option<Result<Event, AdminError>> {
         self.receiver.recv().await
     }

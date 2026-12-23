@@ -103,6 +103,26 @@ async fn a_subscription_survives_an_agent_restart() {
 }
 
 #[tokio::test]
+async fn closing_the_client_ends_its_subscriptions() {
+    let channel = channel("close");
+    let agent = Running::start(&channel).await;
+    let client = admin::connect(&channel).await.unwrap();
+    let mut events = client.subscribe().await.unwrap();
+    assert!(matches!(next(&mut events).await, Event::Readiness(_)));
+
+    client.close().await;
+    timeout(Duration::from_secs(5), async {
+        // The lost connection can arrive just before the end.
+        while let Some(event) = events.next().await {
+            assert_eq!(event.unwrap(), Event::Disconnected);
+        }
+    })
+    .await
+    .expect("the subscription ends");
+    agent.stop().await;
+}
+
+#[tokio::test]
 async fn an_absent_agent_is_unavailable() {
     assert!(matches!(admin::connect(&channel("absent")).await, Err(AdminError::Unavailable(_))));
 }

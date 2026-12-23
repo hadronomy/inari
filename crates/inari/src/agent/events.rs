@@ -12,8 +12,8 @@ const CAPACITY: usize = 256;
 
 #[derive(Debug)]
 pub(super) struct Events {
-    /// The lock orders each change with its event, so a subscriber that reads the
-    /// readiness and joins the stream under it misses nothing in between.
+    /// Every event is published under this lock. A subscriber that joins the
+    /// stream under it gets a readiness and a position that belong together.
     readiness: Mutex<Readiness>,
     sender: broadcast::Sender<AdminEvent>,
 }
@@ -30,11 +30,11 @@ impl Events {
     pub(super) fn set_state(&self, state: ReadinessState) {
         let mut readiness = self.lock();
         readiness.state = state;
-        self.publish(AdminEvent::Readiness(readiness.clone()));
+        self.publish(&readiness, AdminEvent::Readiness(readiness.clone()));
     }
 
     pub(super) fn administrator_connected(&self, principal: Principal) {
-        self.publish(AdminEvent::AdministratorConnected { principal });
+        self.publish(&self.lock(), AdminEvent::AdministratorConnected { principal });
     }
 
     /// Sends events until the subscriber leaves.
@@ -47,39 +47,45 @@ impl Events {
     }
 
     async fn forward(&self, subscriber: &mpsc::Sender<AdminEvent>) -> Result<(), SendError> {
-        let mut events = self.join(subscriber).await?;
+        let (readiness, mut events) = self.join(&self.lock());
+        subscriber
+            .send(AdminEvent::Readiness(readiness))
+            .await?;
         loop {
             match events.recv().await {
                 Ok(event) => subscriber.send(event).await?,
                 Err(RecvError::Lagged(dropped)) => {
-                    // The events that are still queued are older than the
-                    // readiness that follows the gap, so they count as missed.
-                    let missed = dropped + events.len() as u64;
+                    let (missed, readiness) = {
+                        let current = self.lock();
+                        // The events that are still queued are older than the
+                        // readiness that follows the gap, so they count as missed.
+                        let missed = dropped + events.len() as u64;
+                        let (readiness, joined) = self.join(&current);
+                        events = joined;
+                        (missed, readiness)
+                    };
+                    // The new position is taken before these sends, because they
+                    // can block for as long as the subscriber does not read.
                     subscriber
                         .send(AdminEvent::Gap { missed })
                         .await?;
-                    events = self.join(subscriber).await?;
+                    subscriber
+                        .send(AdminEvent::Readiness(readiness))
+                        .await?;
                 },
                 Err(RecvError::Closed) => return Ok(()),
             }
         }
     }
 
-    async fn join(
+    fn join(
         &self,
-        subscriber: &mpsc::Sender<AdminEvent>,
-    ) -> Result<broadcast::Receiver<AdminEvent>, SendError> {
-        let (readiness, events) = {
-            let readiness = self.lock();
-            (readiness.clone(), self.sender.subscribe())
-        };
-        subscriber
-            .send(AdminEvent::Readiness(readiness))
-            .await?;
-        Ok(events)
+        current: &MutexGuard<'_, Readiness>,
+    ) -> (Readiness, broadcast::Receiver<AdminEvent>) {
+        (Readiness::clone(current), self.sender.subscribe())
     }
 
-    fn publish(&self, event: AdminEvent) {
+    fn publish(&self, _current: &MutexGuard<'_, Readiness>, event: AdminEvent) {
         // It fails only when nobody subscribes.
         let _ = self.sender.send(event);
     }
@@ -95,10 +101,16 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::Duration;
 
     use contract::BootId;
+    use tokio::task::JoinHandle;
+    use tokio::time::timeout;
 
     use super::*;
+
+    /// More events than the ring holds, so a subscriber that does not read lags.
+    const BURST: u64 = CAPACITY as u64 + 100;
 
     fn events() -> Arc<Events> {
         Arc::new(Events::new(Readiness {
@@ -108,24 +120,32 @@ mod tests {
         }))
     }
 
-    #[tokio::test]
-    async fn a_slow_subscriber_gets_a_count_and_a_fresh_readiness() {
-        let events = events();
+    /// Joins with room for one event, so the next send waits for the reader.
+    async fn subscribe(events: &Arc<Events>) -> (mpsc::Receiver<AdminEvent>, JoinHandle<()>) {
         let (sender, mut receiver) = mpsc::channel(1);
         let stream = tokio::spawn({
-            let events = Arc::clone(&events);
+            let events = Arc::clone(events);
             async move { events.stream(sender).await }
         });
         assert_eq!(receiver.recv().await.unwrap(), Some(AdminEvent::Readiness(events.readiness())));
+        (receiver, stream)
+    }
 
-        // The first event waits in the channel and the second in the blocked send.
-        // The rest pass through the ring.
-        let published = CAPACITY as u64 + 100;
+    async fn publish_burst(events: &Events) {
         let principal: Principal = "uid:0".to_owned().try_into().unwrap();
-        for _ in 0..published {
+        for _ in 0..BURST {
             events.administrator_connected(principal.clone());
             tokio::task::yield_now().await;
         }
+    }
+
+    #[tokio::test]
+    async fn a_slow_subscriber_gets_a_count_and_a_fresh_readiness() {
+        let events = events();
+        let (mut receiver, stream) = subscribe(&events).await;
+        // The first event waits in the channel and the second in the blocked send.
+        // The rest pass through the ring.
+        publish_burst(&events).await;
 
         let mut received = 0;
         let missed = loop {
@@ -135,8 +155,39 @@ mod tests {
                 AdminEvent::Readiness(readiness) => panic!("{readiness:?} before the gap"),
             }
         };
-        assert_eq!(received + missed, published);
+        assert_eq!(received + missed, BURST);
         assert_eq!(receiver.recv().await.unwrap(), Some(AdminEvent::Readiness(events.readiness())));
+
+        drop(receiver);
+        stream.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn events_behind_a_blocked_gap_are_counted() {
+        let events = events();
+        let (mut receiver, stream) = subscribe(&events).await;
+        publish_burst(&events).await;
+        // One read moves the second event into the channel, and the gap blocks
+        // behind it while the next burst arrives.
+        assert!(matches!(
+            receiver.recv().await.unwrap(),
+            Some(AdminEvent::AdministratorConnected { .. })
+        ));
+        publish_burst(&events).await;
+
+        let mut accounted = 1;
+        timeout(Duration::from_secs(5), async {
+            while accounted < 2 * BURST {
+                match receiver.recv().await.unwrap().unwrap() {
+                    AdminEvent::AdministratorConnected { .. } => accounted += 1,
+                    AdminEvent::Gap { missed } => accounted += missed,
+                    AdminEvent::Readiness(_) => {},
+                }
+            }
+        })
+        .await
+        .expect("every event is received or counted");
+        assert_eq!(accounted, 2 * BURST);
 
         drop(receiver);
         stream.await.unwrap();
