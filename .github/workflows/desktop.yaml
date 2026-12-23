@@ -1,34 +1,7 @@
 name: Desktop
 
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/desktop.yaml"
-      - "Cargo.lock"
-      - "Cargo.toml"
-      - "contracts/**"
-      - "crates/inari-agent-client/**"
-      - "crates/inari-device-center/**"
-      - "deploy/windows/**"
-      - "packages/agent/**"
-      - "pyproject.toml"
-      - "rust-toolchain.toml"
-      - "uv.lock"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/desktop.yaml"
-      - "Cargo.lock"
-      - "Cargo.toml"
-      - "contracts/**"
-      - "crates/inari-agent-client/**"
-      - "crates/inari-device-center/**"
-      - "deploy/windows/**"
-      - "packages/agent/**"
-      - "pyproject.toml"
-      - "rust-toolchain.toml"
-      - "uv.lock"
+  # On demand during the alpha: gh workflow run desktop.yaml --ref <branch>
   workflow_dispatch:
 
 permissions:

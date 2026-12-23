@@ -1,23 +1,7 @@
 name: Agent printing
 
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/agent-printing.yaml"
-      - "packages/agent/**"
-      - "packages/print-contracts/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "mise.toml"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/agent-printing.yaml"
-      - "packages/agent/**"
-      - "packages/print-contracts/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "mise.toml"
+  # On demand during the alpha: gh workflow run agent-printing.yaml --ref <branch>
   workflow_dispatch:
 
 permissions:

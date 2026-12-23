@@ -322,6 +322,15 @@ At minimum:
 
 If you skip a test suite, be explicit about it and why.
 
+During the alpha, pull requests run only the hygiene, release preview and Odoo
+workflows. Nothing in CI runs the Rust, Agent, desktop or Kubernetes suites on
+its own, so run the relevant ones locally. Before a release, or when a change
+needs another platform, start the workflow on the branch:
+
+```sh
+gh workflow run desktop.yaml --ref <branch>
+```
+
 ## 10. Cleanup Discipline
 
 This is one of the most important project standards.
