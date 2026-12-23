@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0052"]
 ---
 
 # Store only Inari projections in Odoo

@@ -7,6 +7,9 @@ Read [the target glossary](CONTEXT.md), [reference](README.md), and
 Use these stages for an implementation task explicitly authorized by the user.
 This document is not authorization to deploy, publish, or replace a live service.
 
+The [security model](security.md) wins where a step below still names a Pairing
+Request, a Pairing Window, a worker process, a backup, or the Controller.
+
 ## Stage discipline
 
 Each stage follows **design → implement → validate → review → complete**.

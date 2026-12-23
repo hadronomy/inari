@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0053", "0054"]
 ---
 
 # Use Odoo-rendered receipt images

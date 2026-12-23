@@ -1,6 +1,6 @@
 ---
 status: accepted
-amended_by: ["0049"]
+amended_by: ["0049", "0052"]
 ---
 
 # Reach the Agent from POS browsers through an embedded relay

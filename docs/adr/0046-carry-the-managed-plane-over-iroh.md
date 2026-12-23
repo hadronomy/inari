@@ -1,6 +1,6 @@
 ---
 status: accepted
-amended_by: ["0050"]
+amended_by: ["0050", "0052"]
 ---
 
 # Carry the managed plane over iroh

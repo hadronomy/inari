@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0055"]
 amended_by: ["0048", "0050"]
 ---
 

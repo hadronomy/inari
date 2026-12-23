@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0055"]
 ---
 
 # Sign compliance exports with a database identity

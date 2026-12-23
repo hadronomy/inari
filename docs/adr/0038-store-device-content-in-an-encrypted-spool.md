@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0054"]
 ---
 
 # Store Device content in an encrypted spool
