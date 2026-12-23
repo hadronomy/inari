@@ -101,6 +101,31 @@ QUIC connection window of 256 KiB holds the bytes that arrive ahead of a reader.
 
 ## Acceptance
 
-`deploy/windows/tests/verify-local-administration.ps1` runs scenarios 1 to 5 on a
-Windows runner, with the real service account and a second, standard account.
-The test suite of each crate covers the rest.
+[`verify-local-administration.ps1`](../../deploy/windows/tests/verify-local-administration.ps1)
+packs `inari.exe` into a throwaway MSIX and installs it as `InariAgent` under
+LocalService. It runs the scenarios from the [baseline](baseline.md#first-slice)
+with real accounts. The `Rust Agent on Windows` job runs it for each change. The
+tests of each crate cover the slow subscriber and the key that is not registered.
+
+Results on `5a8ab816`, 2026-12-23, on a disposable `windows-2025` runner
+([run 51449628636](https://github.com/hadronomy/inari/actions/runs/51449628636)):
+
+| Scenario | Result |
+| --- | --- |
+| The MSIX installs and starts the service | Pass. LocalService, unrestricted service SID |
+| An elevated administrator runs `inari status` | Pass in 323 ms. `NT SERVICE\InariAgent` owns the pipe, and only it and Administrators are on the access list |
+| `inari status --watch` follows a restart | Pass. It prints the gap and the new boot identity |
+| A standard user, and an administrator without elevation | Both refused with exit code 4 |
+| A remote caller opens the pipe | Refused. A control pipe on the same host accepted a remote caller |
+| Another process holds the pipe name | The CLI refuses its owner. The service stops with code 2, then recovers when the name is free |
+| Memory after 30 connections | 17.8 MiB working set, budget 40 MiB |
+
+On macOS the readiness round trip has a p99 of 976 µs in a debug build, budget
+50 ms. The clippy and test jobs for the four crates pass on Linux and Windows.
+
+These scenarios have no evidence yet, so stage 1 stays open:
+
+- Device Center admission by package identity.
+- The `SO_PEERPIDFD` binary check on Linux, which is not a shipped platform.
+- A UAC desktop. `runas /trustlevel` made the token without elevation.
+- WORKSTATION and the production MSIX, which still contains the Python Agent.
