@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0050"]
 ---
 
 # Model Managed Work separately from Print Jobs
