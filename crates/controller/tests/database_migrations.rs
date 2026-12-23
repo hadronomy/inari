@@ -44,21 +44,24 @@ async fn embedded_migration_is_idempotent_and_owns_sessions() {
             .await
             .expect("session table should be inspected");
     assert!(session_table);
-    let managed_payload_table =
-        sqlx::query_scalar::<_, bool>("SELECT to_regclass('public.managed_payloads') IS NOT NULL")
-            .fetch_one(database.pool())
-            .await
-            .expect("Managed Payload table should be inspected");
-    assert!(managed_payload_table);
-    let obsolete_sealed_document = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
-         WHERE table_schema = 'public' AND table_name = 'managed_work' \
-         AND column_name = 'sealed_document')",
+    let managed_work_tables = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM unnest(ARRAY['managed_work', 'managed_payloads', \
+         'managed_work_preflights', 'commands', 'agent_state_observations']) AS name \
+         WHERE to_regclass('public.' || name) IS NOT NULL",
     )
     .fetch_one(database.pool())
     .await
-    .expect("Managed Work columns should be inspected");
-    assert!(!obsolete_sealed_document);
+    .expect("removed Managed Work tables should be inspected");
+    assert_eq!(managed_work_tables, 0);
+    let removed_agent_columns = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM information_schema.columns \
+         WHERE table_schema = 'public' AND table_name = 'agents' \
+         AND column_name IN ('dispatch_key', 'controller_actions')",
+    )
+    .fetch_one(database.pool())
+    .await
+    .expect("Agent columns should be inspected");
+    assert_eq!(removed_agent_columns, 0);
 
     let store =
         std::sync::Arc::new(tower_sessions_sqlx_store::PostgresStore::new(database.pool().clone()));

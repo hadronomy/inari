@@ -12,10 +12,7 @@ pub mod security;
 
 pub use error::{GatewayError, GatewayResult};
 pub use persistence::{
-    AgentEnrollmentRecord, CommandContent, GatewayRepository, InvitationAttemptLimit,
-    ManagedDispatchAllocation, ManagedPayloadContext, ManagedWorkAdmission,
-    ManagedWorkTargetRecord, NewManagedPayload, NewManagedWorkPreflight, NewRouterPolicy,
-    PersistedAgentStatus, PersistedCommand, PersistedManagedPayload, PersistedManagedWork,
-    PersistedManagedWorkDispatch, PersistedPublication, PersistedRouterPolicy, PreparedEnrollment,
+    AgentEnrollmentRecord, GatewayRepository, InvitationAttemptLimit, NewRouterPolicy,
+    PersistedAgentStatus, PersistedPublication, PersistedRouterPolicy, PreparedEnrollment,
     RouterAdmission, RouterAgent,
 };

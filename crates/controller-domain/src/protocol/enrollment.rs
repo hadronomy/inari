@@ -2,10 +2,7 @@ use chrono::{DateTime, Utc};
 use jsonwebtoken::jwk::Jwk;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    AgentId, DispatchEncryptionKey, GatewaySnapshot, ManagedDispatchEnrollment, ProtocolDescriptor,
-    ProtocolVersion,
-};
+use super::{AgentId, GatewaySnapshot, ProtocolDescriptor, ProtocolVersion};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,8 +12,6 @@ pub struct EnrollmentRequest {
     pub agent_id: AgentId,
     pub key_id: String,
     pub public_jwk: Jwk,
-    pub dispatch_key: DispatchEncryptionKey,
-    pub state_signing_jwk: Jwk,
     pub csr_pem: String,
     pub snapshot: GatewaySnapshot,
 }
@@ -25,12 +20,9 @@ pub struct EnrollmentRequest {
 pub struct EnrollmentResponse {
     pub selected_protocol_version: ProtocolVersion,
     pub controller: ControllerInfo,
-    pub permissions: EnrollmentPermissions,
     pub data_plane: DataPlane,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub certificate: Option<CertificateProvisioning>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub managed_dispatch: Option<ManagedDispatchEnrollment>,
     pub enrolled_at: DateTime<Utc>,
 }
 
@@ -38,11 +30,6 @@ pub struct EnrollmentResponse {
 pub struct ControllerInfo {
     pub name: Option<String>,
     pub instance_id: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EnrollmentPermissions {
-    pub controller_actions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

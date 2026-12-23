@@ -21,8 +21,7 @@ mod router_policy;
 pub use self::identity::{IdentityConfig, OidcConfig};
 pub use self::managed_gateway::{
     ManagedGatewayCertificateConfig, ManagedGatewayCertificateMode, ManagedGatewayConfig,
-    ManagedGatewayDataPlaneConfig, ManagedGatewayDispatchConfig, ManagedGatewayOnboardingConfig,
-    ManagedGatewayPayloadProtectionConfig, StepCaSigningAlgorithm,
+    ManagedGatewayDataPlaneConfig, ManagedGatewayOnboardingConfig, StepCaSigningAlgorithm,
 };
 pub use self::openbao::OpenBaoConfig;
 pub(crate) use self::openbao::valid_openbao_name;
@@ -43,7 +42,6 @@ const ENV_LIST_KEYS: &[&str] = &[
     "http.cors.expose_headers",
     "identity.oidc.scopes",
     "identity.oidc.additional_id_token_audiences",
-    "managed_gateway.controller_actions",
     "managed_gateway.supported_protocol_versions",
     "managed_gateway.data_plane.connect_endpoints",
     "managed_gateway.router_policy.trusted_peer_common_names",
@@ -327,13 +325,9 @@ impl AppConfig {
             )));
         }
         self.managed_gateway.validate()?;
-        self.openbao.validate(
-            self.managed_gateway.enabled
-                && self
-                    .managed_gateway
-                    .payload_protection
-                    .enabled,
-        )?;
+        // The server never calls OpenBao. Only the device authority commands do, and they
+        // require the address when they load the client.
+        self.openbao.validate(false)?;
         self.identity.validate(&self.server)?;
         self.database
             .validate(self.managed_gateway.enabled || self.identity.oidc.enabled)?;

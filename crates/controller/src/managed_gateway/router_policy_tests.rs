@@ -7,7 +7,6 @@ use chrono::{TimeDelta, Utc};
 use controller_domain::GatewayRepository;
 use controller_domain::audit::AuditContext;
 use controller_domain::identity::ActorId;
-use controller_domain::protocol::ControllerCommand;
 use controller_migration::{Migrator, MigratorTrait};
 use ed25519_dalek::SigningKey;
 use futures_util::future::BoxFuture;
@@ -47,9 +46,13 @@ impl RouterManagement for TestManagement {
             }
             if failure == 5 {
                 let pool = self.pool.as_ref().unwrap();
-                tokio::time::timeout(std::time::Duration::from_secs(1),
-                    sqlx::query("UPDATE agent_verification_keys SET retired_at = now() WHERE purpose = 'agent_state' AND retired_at IS NULL")
-                        .execute(pool)).await.unwrap().unwrap();
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(1),
+                    sqlx::query("UPDATE agents SET namespace = namespace").execute(pool),
+                )
+                .await
+                .unwrap()
+                .unwrap();
             }
             Ok(RouterStatus {
                 generation: Some(policy.policy.generation + u64::from(failure == 2)),
@@ -188,51 +191,24 @@ async fn router_policy_generations_and_acknowledgments_are_transactional() {
     let agent_id = format!("agt_{}", hex::encode(&Sha256::digest(public)[..12]));
     sqlx::query("INSERT INTO sites (site_id, organization_id, name) VALUES ('site_router_test', 'org_router_test', 'Router site')")
         .execute(&pool).await.unwrap();
+    let public_jwk = serde_json::json!({"kty":"OKP", "crv":"Ed25519", "kid":"identity_router_test", "x":URL_SAFE_NO_PAD.encode(public)});
     sqlx::query("INSERT INTO agents (agent_id, organization_id, site_id, key_id, jwk_thumbprint, public_jwk,
-        dispatch_key, namespace, protocol_version, controller_actions, enrolled_at, last_enrolled_at)
+        namespace, protocol_version, enrolled_at, last_enrolled_at)
         VALUES ($1, 'org_router_test', 'site_router_test', 'identity_router_test', 'router-transport', $2,
-        $3, $4, $5, '[]', now(), now())")
-        .bind(&agent_id).bind(serde_json::json!({"kty":"OKP", "crv":"Ed25519", "kid":"identity_router_test", "x":URL_SAFE_NO_PAD.encode(public)}))
-        .bind(serde_json::json!({"key_id":"dispatch_router_test", "kem":"dhkem_x25519_hkdf_sha256", "public_key_base64url":URL_SAFE_NO_PAD.encode([7;32])}))
+        $3, $4, now(), now())")
+        .bind(&agent_id).bind(&public_jwk)
         .bind(format!("iot/v1/agents/{agent_id}")).bind(controller_domain::protocol::ProtocolVersion::current().to_string())
         .execute(&pool).await.unwrap();
-    for (purpose, key_id, seed) in [
-        ("transport_identity", "identity_router_test", 11),
-        ("agent_state", "state_router_test", 12),
-    ] {
-        let public = SigningKey::from_bytes(&[seed; 32])
-            .verifying_key()
-            .to_bytes();
-        sqlx::query("INSERT INTO agent_verification_keys (key_id, agent_id, purpose, jwk_thumbprint, public_jwk, registered_at)
-            VALUES ($1, $2, $3, $4, $5, now())")
-            .bind(key_id).bind(&agent_id).bind(purpose).bind(format!("router-key-{seed}"))
-            .bind(serde_json::json!({"kty":"OKP", "crv":"Ed25519", "kid":key_id, "x":URL_SAFE_NO_PAD.encode(public)}))
-            .execute(&pool).await.unwrap();
-    }
+    sqlx::query("INSERT INTO agent_verification_keys (key_id, agent_id, purpose, jwk_thumbprint, public_jwk, registered_at)
+        VALUES ('identity_router_test', $1, 'transport_identity', 'router-transport', $2, now())")
+        .bind(&agent_id).bind(&public_jwk)
+        .execute(&pool).await.unwrap();
     let admitted = controllers[0]
         .admit(&agent_id)
         .await
         .unwrap();
     repository
         .require_router_admission(&admitted, &agent_id)
-        .await
-        .unwrap();
-    repository
-        .enqueue_command(
-            &admitted,
-            &agent_id,
-            Some("job_router_admitted"),
-            &[21; 32],
-            |sequence, command_id, message_id, issued_at| {
-                Ok(ControllerCommand::CancelJob {
-                    sequence,
-                    command_id: command_id.into(),
-                    message_id: message_id.into(),
-                    issued_at,
-                    job_id: "job_test_target".into(),
-                })
-            },
-        )
         .await
         .unwrap();
     sqlx::query("UPDATE agents SET namespace = namespace WHERE agent_id = $1")
@@ -247,24 +223,6 @@ async fn router_policy_generations_and_acknowledgments_are_transactional() {
             .is_err(),
         "an Agent change invalidates the acknowledgment in the same transaction"
     );
-    assert!(
-        repository
-            .enqueue_command(
-                &admitted,
-                &agent_id,
-                Some("job_router_stale"),
-                &[22; 32],
-                |_, _, _, _| panic!("a stale admission cannot reach command construction"),
-            )
-            .await
-            .is_err()
-    );
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM commands WHERE agent_id = $1")
-        .bind(&agent_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(queued, 1, "stale admission must not queue another command");
     let admitted = controllers[0]
         .admit(&agent_id)
         .await
@@ -318,5 +276,5 @@ async fn router_policy_generations_and_acknowledgments_are_transactional() {
     assert_eq!(audits, 1, "credential retirement is idempotent");
     let retired: i64 = sqlx::query_scalar("SELECT count(*) FROM agent_verification_keys WHERE agent_id = $1 AND retired_at IS NOT NULL")
         .bind(&agent_id).fetch_one(&pool).await.unwrap();
-    assert_eq!(retired, 2);
+    assert_eq!(retired, 1);
 }

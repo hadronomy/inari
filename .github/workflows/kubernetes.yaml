@@ -55,7 +55,7 @@ jobs:
 
       - name: Validate rendered config with the Controller
         run: |
-          for config in controller-only managed-work; do
+          for config in controller-only managed-gateway; do
             helm template inari deploy/helm/inari --namespace inari \
               --values "deploy/helm/inari/ci/${config}-values.yaml" \
               --show-only templates/configmap.yaml \

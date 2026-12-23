@@ -60,7 +60,6 @@ impl fmt::Display for ActorId {
 #[serde(rename_all = "snake_case")]
 pub enum AccessRole {
     Viewer,
-    Operator,
     EnrollmentAdmin,
     Administrator,
 }
@@ -68,7 +67,6 @@ pub enum AccessRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Permission {
     FleetRead,
-    JobsWrite,
     EnrollmentManage,
     AuditRead,
     ZenohRead,
@@ -82,9 +80,6 @@ impl AccessRole {
         match self {
             Self::Administrator => true,
             Self::Viewer => matches!(permission, Permission::FleetRead),
-            Self::Operator => {
-                matches!(permission, Permission::FleetRead | Permission::JobsWrite)
-            },
             Self::EnrollmentAdmin => {
                 matches!(permission, Permission::FleetRead | Permission::EnrollmentManage)
             },
