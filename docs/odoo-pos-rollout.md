@@ -77,12 +77,15 @@ Contract Majors, Device authority contract, and gateway protocol version.
 Verify these fields against the Release Set before deployment. The shared-contract
 wheel uses the pinned `setuptools==83.0.0` build backend.
 
-The `release.yaml` workflow publishes the artifact to
-`ghcr.io/hadronomy/inari-odoo-addons:sha-<commit>` from `main`. It signs the
-digest with keyless Cosign and attaches provenance and an SPDX SBOM. The
-deployment must pin the digest and verify the signer identity
+The `release.yaml` workflow publishes the artifact as a container image to
+`ghcr.io/hadronomy/inari-odoo-addons:sha-<commit>` from `main`. The image holds
+only the staged files, so a pod can mount it as an image volume. No addon file
+is newer than the commit, and Odoo derives its asset URLs from those dates.
+
+The workflow signs the digest with keyless Cosign and attaches provenance and an
+SPDX SBOM. The deployment must pin the digest and verify the signer identity
 `https://github.com/hadronomy/inari/.github/workflows/release.yaml@refs/heads/main`
-with issuer `https://token.actions.githubusercontent.com` before unpacking.
+with issuer `https://token.actions.githubusercontent.com` before it starts a pod.
 Keep the Inari artifact separate from the MZE artifact.
 
 ## Controller image
