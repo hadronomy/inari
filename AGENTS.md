@@ -108,6 +108,10 @@ The main components are:
   The typed local-agent transport, protected identity, and event-stream boundary.
 - `crates/inari-device-center`
   The native GPUI desktop and tray companion. It is not the service/daemon.
+- `crates/inari`, `crates/sdk`, `crates/key-registration`, `crates/contract`
+  The Rust Agent and its `inari` command line, in development. Read
+  [local administration](docs/connectivity/local-administration.md) first.
+  The Windows package still ships the Python Agent.
 - `docs/`
   Protocol, deployment, and behavior documentation.
 

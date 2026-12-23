@@ -35,6 +35,7 @@ account.
 The CLI shares the `inari` executable with the service. A binary-path or
 package-identity check cannot tell them apart, so the CLI needs its own
 admission rule before it can administer the Agent.
+[ADR-0051](0051-admit-the-cli-by-elevation-for-one-connection.md) defines it.
 
 The rejected alternatives were Tonic and Protobuf over the same local channel,
 and an administrative protocol on the local channel itself. Both add a second

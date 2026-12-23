@@ -420,14 +420,15 @@ CRDTs, gossip, and a broker cannot replace Agent execution authority.
 
 ## Decision record
 
-These decisions were made on 2026-12-06. They replace earlier selections in
-this reference.
+These decisions were made on 2026-12-06, and the CLI admission rule on
+2026-12-23. They replace earlier selections in this reference.
 
 | Decision | Choice | Reason |
 | --- | --- | --- |
 | Transport | Iroh for every Client, local and remote | One identity model and one authorization path; removes Zenoh, step-ca, mTLS, and HTTPS enrollment |
 | Typed calls | irpc over Iroh, one Rust contract crate | One request enum for in-process and remote callers; no code generation |
 | Local administration | Key Registration over a peer-checked pipe or socket, then the administrative protocol over loopback Iroh ([ADR-0044](../adr/0044-register-local-administrator-keys-through-the-os.md)) | Firezone-grade admission without a second RPC framework and schema |
+| CLI admission | An elevated administrator, with a key that lives for one connection ([ADR-0051](../adr/0051-admit-the-cli-by-elevation-for-one-connection.md)) | The CLI shares its executable and package with the service, and a stored key is readable without elevation |
 | Browser applications | Rust SDK in WebAssembly through a relay embedded in Agent; extension and native messaging host only on demand ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) | Offline LAN printing without local HTTPS; Agent identity pinned by `EndpointId` |
 | Post-quantum posture | X25519MLKEM768 only on every endpoint; Ed25519 and ML-DSA-65 on the authority bundle ([ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md)) | Recorded sessions cannot be decrypted later; no classical downgrade path |
 | Controller | Retained as a paired Client with a fleet Client Grant ([ADR-0046](../adr/0046-carry-the-managed-plane-over-iroh.md)) | Keeps fleet features without a separate enrollment plane |
@@ -443,7 +444,7 @@ this reference.
 
 | Decision | Required result | Resolve before |
 | --- | --- | --- |
-| OS accounts and CLI admission | Installer policy, both-peer authentication, CLI admission rule, real-account test evidence | Local administration completion |
+| Device Center admission | Package-identity entry in the channel access list, stored or per-connection key, real-account test evidence | Local administration completion |
 | Contract rules | Method permissions, Contract Major identifiers, message limits, unknown-request handling | Network implementation |
 | Key binding and recovery | Proof format, key roles, rotation and restore rules | Persistent pairing adoption |
 | Browser ML-KEM provider | A released pure-Rust X25519MLKEM768 group for `wasm32-unknown-unknown`, measured for size | Browser path release |

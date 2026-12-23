@@ -222,6 +222,9 @@ iroh, and reads Agent readiness and events from the Rust Agent service.
 | `sdk` | The administrative client: key storage, Key Registration, connection, reconnect |
 | `inari` | The service host, the Key Registration server, the loopback endpoint, and the `status` command |
 
+The [stage 1 design record](local-administration.md) refines this plan. It adds
+the `key-registration` crate and changes the caller example and the CLI key.
+
 Caller example, to refine in stage 1:
 
 ```rust
@@ -238,7 +241,8 @@ while let Some(event) = events.next().await {
 
 Data access: the Agent keeps readiness in memory. Key registrations are in
 memory in this slice; the CLI registers again on each run. The store owns them
-from the native test print slice. The CLI key stays in the OS secret store.
+from the native test print slice. The CLI key stays in memory
+([ADR-0051](../adr/0051-admit-the-cli-by-elevation-for-one-connection.md)).
 
 Initial resource budgets, measured in stage 1:
 
