@@ -395,6 +395,7 @@ This repository uses [Tegami](https://tegami.fuma-nama.dev) for versioning and p
 Create pending changelog files under `.tegami/` as `YYYY-MM-DD-{hash}.md`.
 
 See the [changelog format docs](https://tegami.fuma-nama.dev/changelog) for details.
+Run `mise exec -- bun run tegami plan` to see the versions that the pending files produce.
 
 ### Example
 

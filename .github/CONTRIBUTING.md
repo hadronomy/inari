@@ -61,8 +61,8 @@ test cannot run locally, say which gate remains and why.
 Add a pending Tegami note to the same pull request as any release-facing change:
 
 ```sh
-mise exec -- bun run release -- changelog
-mise exec -- bun run release:preview
+mise exec -- bun run tegami
+mise exec -- bun run tegami plan
 ```
 
 Write the note for the operator or user receiving the release. The package

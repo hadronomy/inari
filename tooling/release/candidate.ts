@@ -1,6 +1,37 @@
-import type { PackageDraft, PackageGraph } from "tegami";
+import type { PackageDraft, PackageGraph, TegamiPlugin } from "tegami";
+import { createCli } from "tegami/cli";
 
-import { release } from "./config.ts";
+import { createRelease } from "./release.ts";
+
+/**
+ * Adds `tegami candidate`, which versions the working tree for a signed test build.
+ * It is `tegami version` without the pull request, and with an optional alpha sequence
+ * so that Windows accepts the build as an upgrade of an installed candidate.
+ */
+export function candidateCommand(): TegamiPlugin {
+  return {
+    name: "inari:candidate",
+    initCli(cli) {
+      cli
+        .command("candidate", { description: "version the working tree for a Windows test build" })
+        .positional("sequence", false)
+        .action(async ({ positionals: { sequence = "" } }) => {
+          const candidate = createRelease({
+            versionPr: false,
+            plugins: [
+              {
+                name: "inari:candidate-version",
+                initCliDraft(draft) {
+                  configureWindowsCandidate(this.graph, draft.getPackageDrafts(), sequence);
+                },
+              },
+            ],
+          });
+          await createCli(candidate).parseAsync(["version", "--no-checks"]);
+        });
+    },
+  };
+}
 
 export function candidateVersion(
   version: string | undefined,
@@ -38,12 +69,4 @@ export function configureWindowsCandidate(
       setCandidateSequence(entry, sequence);
     }
   }
-}
-
-export async function prepareWindowsCandidate(sequence = ""): Promise<void> {
-  // oxlint-disable-next-line no-underscore-dangle -- Tegami exposes the resolved package graph through this handle.
-  const { graph } = await release._internal.context();
-  const draft = await release.draft();
-  configureWindowsCandidate(graph, draft.getPackageDrafts(), sequence);
-  await draft.apply();
 }

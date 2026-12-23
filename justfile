@@ -35,14 +35,13 @@ typecheck:
     uvx ty check
     bun run typecheck
 
-# Validate and build the Tegami release packages.
+# Validate the release tooling and the Odoo addon artifact.
 check-release:
     bun run format:check
     bun run lint
     bun run typecheck
-    bun test tooling
+    bun run test
     node --import ./packages/odoo-inari/tests/register_odoo_loader.mjs --test packages/odoo-inari/tests/*.test.mjs
-    bun run build:release
     bash deploy/odoo/check_artifact.sh
 
 # Lint the maintained Markdown documentation.
@@ -54,9 +53,9 @@ check-contracts:
     uv run --directory packages/agent python -m inari.local_api.openapi ../../contracts/local-agent.openapi.json ../../contracts/local-agent.codegen.openapi.json
     git diff --exit-code -- contracts/local-agent.openapi.json contracts/local-agent.codegen.openapi.json
 
-# Show the release changes Tegami would version without writing them.
-release-preview:
-    bun run release:preview
+# Show the next release step without writing anything.
+release-plan:
+    bun run tegami plan
 
 # Build and sign Inari Device Center on a Windows release host.
 build-windows:

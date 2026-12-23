@@ -35,9 +35,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build release packages
-        run: bun run build:release
-
       - name: Download untrusted preview artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -47,6 +44,6 @@ jobs:
           path: preview
 
       - name: Post preview comment
-        run: node tooling/release/dist/cli.mjs pr comment preview/tegami-pr-preview.md
+        run: bun run tegami pr comment preview/tegami-pr-preview.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
