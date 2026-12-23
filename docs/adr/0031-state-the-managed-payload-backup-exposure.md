@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0050"]
 ---
 
 # State the managed-payload backup exposure

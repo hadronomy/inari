@@ -12,7 +12,7 @@ _Avoid_: IoT Box, hardware proxy, daemon
 
 **Controller**:
 The central Inari service that owns organizations, sites, policy, enrollment,
-security audit records, and managed device work.
+security audit records, and the fleet Inventory.
 _Avoid_: Odoo server, gateway
 
 **Device**:
@@ -68,16 +68,6 @@ The exact POS configuration or Site in which a Device Binding can authorize
 Device Work.
 _Avoid_: global printer, default scope
 
-**Report Binding**:
-An Odoo record that assigns one report action to an active Device Binding
-Revision and one Report Route.
-_Avoid_: report printer, browser printer choice
-
-**Report Route**:
-The manual or automatic Odoo path that resolves one Site and selects one Report
-Binding before it creates a Print Intent.
-_Avoid_: print mode, fallback
-
 **Device Purpose**:
 The Odoo workflow role that a Device Binding assigns to one Device Capability.
 _Avoid_: device type, use case
@@ -100,11 +90,6 @@ _Avoid_: account, customer, company
 **Site**:
 A physical store or warehouse within one Organization.
 _Avoid_: location, branch
-
-**Site Resolution**:
-The deterministic assignment of one Odoo business source to exactly one Site
-before managed report or label work starts.
-_Avoid_: default Site, nearest Site, Site guess
 
 **Agent Host**:
 A computer that runs an Agent and can reach its assigned Devices. An Agent Host
@@ -148,7 +133,7 @@ bounded offline decisions.
 _Avoid_: offline policy, cached permissions
 
 **Organization Workload Identity**:
-The identity that one Odoo company uses for Managed Device Work in its Inari
+The identity that one Odoo company uses to read Projections from its Inari
 Organization.
 _Avoid_: database service account, shared workload identity
 
@@ -158,15 +143,19 @@ state queries, and event subscriptions on one Agent.
 _Avoid_: hardware proxy, Workload Interface
 
 **Managed Workload Interface**:
-The versioned HTTPS Interface that Odoo uses for Managed Device Work,
-reconciliation, Projections, and webhook registration on the Controller.
+The versioned HTTPS Interface that Odoo uses to read Projections from the
+Controller. Odoo pulls. The Controller never calls Odoo.
 _Avoid_: Local Agent Interface, Zenoh Interface
 
 **Projection**:
 An Odoo read-only record of Inari-owned data whose authority remains in the
-Controller or Agent. This includes identity, capability, and Managed Work
-state.
+Controller or Agent. This includes identity, capability, and Inventory.
 _Avoid_: copy, mirror, cache
+
+**Inventory**:
+The Controller view of the Devices and Device Capabilities that each enrolled
+Agent reports. Agents report it. Odoo reads it as a Projection.
+_Avoid_: device list, Odoo device sync
 
 **Shared Device**:
 A Device that more than one POS configuration can use safely through one
@@ -179,105 +168,15 @@ _Avoid_: dedicated device, locked device
 
 ## Work paths
 
-**Managed Work**:
-The Controller record for one idempotent Managed Device Work submission before
-and through Agent acceptance. It owns the deadline and links to the Print Job
-after acceptance.
-_Avoid_: print job, Controller command
-
-**Controller Admission**:
-The durable Controller event that creates one Managed Work record, assigns its
-deadline, and accepts responsibility for dispatch.
-_Avoid_: Agent Accepted, HTTP receipt
-
-**Dispatch Envelope**:
-The Controller-issued record that carries one accepted Managed Work item to its
-exact target Agent.
-_Avoid_: command, transport message, payload
-
 **Local Device Work**:
 Device work that an operator session submits to a reachable Agent. This work
 does not depend on a Controller connection.
 _Avoid_: browser printing, POS path
 
-**Managed Device Work**:
-Device work that a business application submits through the Controller to an
-Agent.
-_Avoid_: remote print, server path
-
-**Pending Agent**:
-Managed Device Work that the Controller stored but its target Agent has not
-accepted. A Print Job does not exist at this stage.
-_Avoid_: accepted, queued print
-
-**Dispatching Managed Work**:
-Managed Work whose Dispatch Envelope can reach the target Agent. A Print Job
-does not exist until the Agent accepts it.
-_Avoid_: in progress, printed
-
-**Accepted Managed Work**:
-Managed Work that links to one Agent-accepted Print Job.
-_Avoid_: output confirmed, completed
-
-**Rejected Managed Work**:
-Managed Work that the Controller or Agent rejected before Agent acceptance.
-_Avoid_: failed Print Job, canceled
-
-**Canceled Managed Work**:
-Managed Work with signed proof that Agent acceptance did not occur before
-cancellation.
-_Avoid_: canceled Print Job, recovery uncertain
-
-**Expired Managed Work**:
-Managed Work whose Controller deadline passed without timely Agent acceptance.
-_Avoid_: expired Print Job, failed
-
-**Managed Payload**:
-The encrypted content that Pending Agent work needs until an Agent accepts,
-cancels, rejects, expires, or enters Recovery Uncertain.
-_Avoid_: controller command, print audit record
-
-**Backup Exposure Window**:
-The retention period in which matching PostgreSQL and OpenBao backups can
-recover a deleted Managed Payload.
-_Avoid_: live retention, payload lifetime
-
-**Recovery Fence**:
-The Controller state that stops managed submission and dispatch during backup
-or recovery while Local Device Work continues.
-_Avoid_: maintenance mode, Controller outage
-
-**Admission Epoch**:
-The monotonic value that orders Managed Work acceptance against a Recovery
-Fence.
-_Avoid_: Dispatch Epoch, request time
-
 **Recovery Point**:
-The approved identity of one fenced Controller recovery set: a matching
-database backup, OpenBao snapshot, Release Set, schema revision, and Dispatch
-Epoch.
+The approved identity of one Controller recovery set: a matching database
+backup, OpenBao snapshot, Release Set, and schema revision.
 _Avoid_: backup file, restore date
-
-**Recovery Checkpoint**:
-An immutable and signed WAL position that limits data loss between daily
-Recovery Points.
-_Avoid_: Recovery Point, database backup
-
-**Dispatch Epoch**:
-The monotonic identity that lets an Agent reject managed dispatch from an old
-or recovered Controller authority.
-_Avoid_: Controller version, session ID
-
-**Recovery Uncertain**:
-Post-dispatch Managed Work whose Agent acceptance cannot be proved. Recovery
-or a live cancellation race can produce this state. The Controller cannot
-dispatch this work again.
-_Avoid_: pending agent, failed
-
-**Recovery Canary**:
-Signed test Device Work that proves one active operation after Controller
-recovery without using business content.
-_Avoid_: live order, smoke test
 
 **Agent Quarantine**:
 The permanent exclusion of an untrusted Agent identity after physical inventory
@@ -312,8 +211,8 @@ different Print Intents for the same Print Origin and target.
 _Avoid_: Print Intent, Copy Ordinal, retry key
 
 **Print Origin**:
-The discriminated and immutable Odoo business context that identifies a POS or
-report source for one Print Intent.
+The discriminated and immutable Odoo business context that identifies the POS
+source for one Print Intent.
 _Avoid_: source string, audit note
 
 **Submission Context**:
@@ -368,16 +267,6 @@ An Odoo-rendered JPEG that the Document Imaging Module converts for a receipt
 printer.
 _Avoid_: HTML receipt, raw receipt
 
-**Report PDF**:
-An Odoo-rendered PDF that the Document Imaging Module checks and prepares for
-a tested Platform Backend.
-_Avoid_: report URL, browser download
-
-**Label Document**:
-One validated printer-language envelope for one physical label, with a declared
-language, media size, and DPI.
-_Avoid_: raw bytes, text report
-
 **Print Audit Record**:
 The content-free history of a Print Intent, its target Device, its state, and
 its operator context and recovery actions.
@@ -385,7 +274,7 @@ _Avoid_: receipt payload, print job
 
 **Agent State Envelope**:
 An Agent-signed record of authoritative Print Job state, Agent Boot Identity,
-Dispatch Epoch, sequence, and Output Evidence.
+sequence, and Output Evidence.
 _Avoid_: browser audit, event payload
 
 **Agent Boot Identity**:
@@ -475,8 +364,8 @@ state, and contract compatibility.
 _Avoid_: health check, connection popup
 
 **Needs Attention**:
-A blocked integration state for a Binding Revision or Report Binding that no
-longer satisfies its active contract.
+A blocked integration state for a Binding Revision that no longer satisfies
+its active contract.
 _Avoid_: disconnected, inactive, failed
 
 **Device Test**:
@@ -576,15 +465,10 @@ The reusable and unbranded Odoo product that provides Device Bindings, Device
 Adapters, operator controls, and device-work status.
 _Avoid_: MZE IoT addon, Odoo IoT clone
 
-**Inari Stock Addon**:
-The optional Odoo addon that connects stock report events to active Report
-Bindings through the Inari Odoo Addon.
-_Avoid_: stock printer patch, required stock dependency
-
 **Decommission**:
-The controlled removal of the Inari Odoo Addon after it removes the Inari Stock
-Addon and drains Device Work. It resolves unknown outcomes, exports audit
-records, revokes Client Grants, and purges Device Spool content.
+The controlled removal of the Inari Odoo Addon after it drains Device Work. It
+resolves unknown outcomes, exports audit records, revokes Client Grants, and
+purges Device Spool content.
 _Avoid_: uninstall, disable addon
 
 **Decommission Run**:
@@ -618,8 +502,8 @@ validation, and waits for paid unsynchronized orders before traffic stops.
 _Avoid_: POS session close, maintenance page
 
 **Document Imaging Module**:
-The deep Agent Module that checks and prepares Receipt Images, Report PDFs,
-and Label Documents before a Driver receives a physical artifact.
+The deep Agent Module that checks and prepares Receipt Images before a Driver
+receives a physical artifact.
 _Avoid_: printer driver, report renderer
 
 **Compliance Export**:

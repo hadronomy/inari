@@ -53,7 +53,7 @@ space. Both must allow an operation before it can succeed. Keep write and
 administration scopes distinct from read access.
 
 The managed gateway continues to use native Zenoh for steady-state agent
-traffic. Do not route agent commands through this HTTP bridge.
+traffic. Do not route agent traffic through this HTTP bridge.
 
 ## Queries
 

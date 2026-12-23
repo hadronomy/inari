@@ -40,8 +40,7 @@ inari-server authority sign-bundle --draft draft.json \
 ```
 
 Run signing with a dedicated operator identity. The standard Controller pod
-does not mount an OpenBao identity when Managed Work dispatch is disabled.
-Signing does not require dispatch. Use the
+does not mount an OpenBao identity. Use the
 [standalone signing Job](../deploy/controller/authority-job.yaml) for Kubernetes.
 Replace its image placeholder with the approved Controller image digest. In the
 Job's namespace, provide `inari-authority-input` with `draft.json` and

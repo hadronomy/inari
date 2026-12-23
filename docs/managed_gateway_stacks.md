@@ -52,8 +52,8 @@ a signed enrollment bundle or a machine flow approved by the deployment.
 
 ### Managed data plane
 
-Zenoh carries status, liveliness, commands, results, runtime events, and replay
-queries. Agents connect in client mode. Production transport uses TLS with a
+Zenoh carries status, liveliness, runtime events, and errors from the Agent.
+The Controller sends nothing to the Agent. Agents connect in client mode. Production transport uses TLS with a
 client certificate issued for that agent.
 
 The controller’s HTTP compatibility route at `/api/zenoh/v1/{selector}` is an
@@ -136,7 +136,7 @@ Before enrolling a real edge host, confirm that:
   Zenoh connectivity truthfully;
 - an invitation can be created, previewed, consumed once, and rejected on a
   second attempt;
-- the enrolled agent reconnects and recovers command history after an
+- the enrolled agent reconnects and publishes its status again after an
   interruption.
 
 The exact wire contract, keyspace, and replay rules live in
