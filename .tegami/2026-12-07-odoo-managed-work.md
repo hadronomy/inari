@@ -1,6 +1,13 @@
 ---
 packages:
-  "group:edge": patch
+  group:edge:
+    replay:
+      - exit-prerelease(pip:inari)
+      - exit-prerelease(pip:inari-brand)
+      - exit-prerelease(pip:inari-print-contracts)
+      - exit-prerelease(cargo:inari-device-center)
+      - exit-prerelease(cargo:inari-agent-client)
+      - exit-prerelease(msix:inari-device-center)
 ---
 
 ### Remove back-office report printing and Managed Work from Odoo

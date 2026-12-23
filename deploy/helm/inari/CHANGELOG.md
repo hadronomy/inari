@@ -1,3 +1,31 @@
+## inari@0.3.5
+
+### Log every Controller crate at the default level
+
+The default log filter is now `controller=info`. It also shows information
+events from the Controller domain, web, and migration code, which the earlier
+`inari_server=info` filter dropped. If you override `observability.filter`, change
+`inari_server` to `controller`. The `inari-server` executable, image, and
+configuration file keep their names.
+
+### Remove Managed Work, Controller jobs, and Agent commands
+
+The Controller no longer accepts Managed Work, signs Dispatch Envelopes,
+protects payloads with OpenBao Transit, or sends commands to Agents. The
+`/managed-work` and `/jobs` API routes are gone, and so is the `operator` role.
+A database migration drops the Managed Work, payload, command, and Agent State
+tables.
+
+Enrollment now takes only the transport identity key. An Agent that sends
+`dispatch_key` or `state_signing_jwk` is rejected, so upgrade the Agent at the
+same time as the Controller.
+
+Remove these Helm values before you upgrade: `managedGateway.controllerActions`,
+`managedGateway.dispatch`, `managedGateway.payloadProtection`, and the
+`operator` entry in `identity.oidc.roleMapping`. The chart no longer mounts a
+dispatch key or an OpenBao token. The default `server.maxBodySizeBytes` is now
+1 MiB.
+
 ## inari@0.3.4
 
 ### Open native setup after Controller navigation
