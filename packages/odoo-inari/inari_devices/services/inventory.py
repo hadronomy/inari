@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from .http_client import RemoteServiceError
-from .managed_work import identifier, utc_datetime
+from .controller import identifier, utc_datetime
 from .workload_identity import WorkloadScope
 
 

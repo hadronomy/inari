@@ -6,7 +6,7 @@ import pytest
 import requests
 
 from inari_odoo_services.http_client import JsonHttpClient, RemoteServiceError
-from inari_odoo_services.managed_work import ManagedWorkClient
+from inari_odoo_services.controller import ControllerClient
 from inari_odoo_services.openbao import KubernetesTokenProvider, OpenBaoClient
 from inari_odoo_services.workload_identity import (
     WorkloadScope,
@@ -125,7 +125,7 @@ def token_provider(*, discovery=None, secret=None, token=None):
                 "issuer_url": "https://controller.example",
                 "client_id": "client:id",
                 "client_secret": "secret:+&",
-                "scopes": ["managed_work:read", "managed_work:write"],
+                "scopes": ["inventory:read"],
             }
         }
     }
@@ -165,7 +165,7 @@ def test_oidc_form_encodes_credentials_and_caches_only_short_lived_tokens():
     )
     assert (
         request.body
-        == "grant_type=client_credentials&scope=managed_work%3Aread+managed_work%3Awrite"
+        == "grant_type=client_credentials&scope=inventory%3Aread"
     )
 
 
@@ -244,63 +244,20 @@ def test_oidc_rejects_invalid_token_contract(field, value):
         provider.token()
 
 
-def work_record(**changes):
-    return {
-        "managed_work_id": "mw_test",
-        "print_intent_id": "pi_v1_test",
-        "device_id": "dev_test",
-        "state": "dispatching",
-        "scope": {**IDENTITY, "site_id": "site_test", "agent_id": "agt_test"},
-        "expires_at": "2026-09-07T12:05:00Z",
-        **changes,
-    }
-
-
-def managed_client(*responses):
+def controller_client(*responses):
     http, session = transport(*responses)
     tokens = Mock()
     tokens.scope = SCOPE
     tokens.token.return_value = "access-token"
-    return ManagedWorkClient(http, tokens), session, tokens
+    return ControllerClient(http, tokens), session, tokens
 
 
-def test_managed_client_rejects_cross_company_submission_before_network_io():
-    client, session, _ = managed_client()
-    with pytest.raises(RemoteServiceError, match="company identity"):
-        client.submit(
-            "pi_v1_test", {"work": {"scope": {**IDENTITY, "company_id": "8"}}}
-        )
-    session.request.assert_not_called()
-
-
-def test_managed_find_returns_none_only_for_not_found():
-    client, session, _ = managed_client(response(status=404), response(status=503))
-    assert client.find("pi_v1_test") is None
-    with pytest.raises(RemoteServiceError) as error:
-        client.find("pi_v1_test")
-    assert error.value.status == 503
-    assert session.request.call_args.args[1].endswith(
-        "/managed-work/by-idempotency-key"
-    )
-    assert (
-        session.request.call_args.kwargs["headers"]["Idempotency-Key"] == "pi_v1_test"
-    )
-
-
-def test_managed_get_rejects_cross_company_response():
-    client, *_ = managed_client(
-        response(work_record(scope={**IDENTITY, "company_id": "8"}))
-    )
-    with pytest.raises(RemoteServiceError, match="company scope"):
-        client.get("mw_test")
-
-
-def test_managed_client_refreshes_once_after_unauthorized():
-    client, session, tokens = managed_client(
-        response(status=401), response(work_record())
+def test_controller_client_refreshes_once_after_unauthorized():
+    client, session, tokens = controller_client(
+        response(status=401), response({"inventory": "stub"})
     )
     tokens.token.side_effect = ["old-token", "new-token"]
-    assert client.get("mw_test")["state"] == "dispatching"
+    assert client._get("/api/inari/v1/workload/inventory") == {"inventory": "stub"}
     tokens.invalidate.assert_called_once()
     assert (
         session.request.call_args.kwargs["headers"]["Authorization"]
@@ -308,12 +265,15 @@ def test_managed_client_refreshes_once_after_unauthorized():
     )
 
 
-def test_managed_client_never_retries_an_uncertain_submission():
-    client, session, _ = managed_client()
-    session.request.side_effect = requests.Timeout("may have been admitted")
-    with pytest.raises(RemoteServiceError):
-        client.submit("pi_v1_test", {"work": {"scope": IDENTITY}})
-    assert session.request.call_count == 1
+def test_controller_client_stops_after_a_second_unauthorized():
+    client, session, tokens = controller_client(
+        response(status=401), response(status=401)
+    )
+    with pytest.raises(RemoteServiceError) as error:
+        client._get("/api/inari/v1/workload/inventory")
+    assert error.value.status == 401
+    assert session.request.call_count == 2
+    tokens.invalidate.assert_called_once()
 
 
 @pytest.mark.parametrize("ca", [False, "", "   ", None])
