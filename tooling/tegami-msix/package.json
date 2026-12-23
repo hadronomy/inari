@@ -16,7 +16,7 @@
     "@octokit/request-error": "7.1.0",
     "@octokit/rest": "22.0.1",
     "@rainbowatcher/toml-edit-js": "0.6.5",
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "tegami": "1.2.5",
     "tinyglobby": "0.2.17",
     "zod": "4.4.3"
