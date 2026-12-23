@@ -22,6 +22,7 @@ test("gives every versioned package a release group", async () => {
   );
   expect(members).toEqual({
     edge: [
+      "cargo:inari",
       "cargo:inari-agent-client",
       "cargo:inari-device-center",
       "msix:inari-device-center",

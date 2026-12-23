@@ -18,6 +18,52 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
+  agent:
+    name: Rust Agent on ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: ubuntu-24.04
+          - platform: Windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      PACKAGES: --package contract --package key-registration --package sdk --package inari
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust components
+        shell: bash
+        run: |
+          rustup component add clippy
+          rustc --version
+
+      - name: Set up mbx
+        uses: jdx/mr-boxington-action@2bbb8f141e40e388b509cc68fe0bfbe7bc4b6818 # v1
+        with:
+          version: 0.4.0
+
+      - name: Lint the Agent
+        shell: bash
+        run: mbx clippy --locked $PACKAGES --all-targets --all-features
+
+      - name: Test the Agent
+        shell: bash
+        run: mbx test --locked $PACKAGES
+
+      - name: Verify local administration with real accounts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          mbx build --locked --release --package inari
+          ./deploy/windows/tests/verify-local-administration.ps1 -Executable target/release/inari.exe
+
   frozen-agent:
     name: Windows frozen Agent
     runs-on: windows-2025
