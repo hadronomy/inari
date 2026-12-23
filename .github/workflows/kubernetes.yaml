@@ -1,27 +1,8 @@
 name: Kubernetes distribution
 
 on:
+  # On demand during the alpha: gh workflow run kubernetes.yaml --ref <branch>
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/kubernetes.yaml
-      - deploy/**
-      - docs/kubernetes.md
-      - justfile
-      - mise.toml
-      - scripts/validate-kubernetes*.sh
-      - scripts/check-router-chart.py
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/kubernetes.yaml
-      - deploy/**
-      - docs/kubernetes.md
-      - justfile
-      - mise.toml
-      - scripts/validate-kubernetes*.sh
-      - scripts/check-router-chart.py
 
 permissions: {}
 

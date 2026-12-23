@@ -1,20 +1,6 @@
 name: Controller image
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/controller-image.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/controller-domain/**
-      - crates/inari-router/**
-      - crates/controller-migration/**
-      - crates/controller/**
-      - crates/controller-web/**
-      - crates/controller-hydrate/**
-      - deploy/controller/**
-      - packages/brand/**
-      - patches/**
   push:
     branches: [main]
   workflow_dispatch:

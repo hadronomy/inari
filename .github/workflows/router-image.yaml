@@ -1,14 +1,6 @@
 name: Router image
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/router-image.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/inari-router/**
-      - deploy/router/**
-      - patches/**
   push:
     branches: [main]
     paths:

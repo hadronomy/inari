@@ -1,27 +1,7 @@
 name: Controller
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/controller.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/controller-domain/**
-      - crates/inari-router/**
-      - crates/controller-migration/**
-      - crates/controller/**
-      - crates/controller-web/**
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/controller.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/controller-domain/**
-      - crates/inari-router/**
-      - crates/controller-migration/**
-      - crates/controller/**
-      - crates/controller-web/**
+  # On demand during the alpha: gh workflow run controller.yaml --ref <branch>
   workflow_dispatch:
 
 permissions:

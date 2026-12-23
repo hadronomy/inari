@@ -1,21 +1,7 @@
 name: Router
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/router.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/inari-router/**
-      - patches/**
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/router.yaml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/inari-router/**
-      - patches/**
+  # On demand during the alpha: gh workflow run router.yaml --ref <branch>
   workflow_dispatch:
 
 permissions:
