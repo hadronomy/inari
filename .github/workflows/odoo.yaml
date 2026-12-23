@@ -57,6 +57,9 @@ jobs:
       - name: Stage addon and locked Python dependencies
         run: python deploy/odoo/build_artifact.py "${RUNNER_TEMP}/inari-odoo-addons"
 
+      - name: Build the addon image
+        run: docker buildx build "${RUNNER_TEMP}/inari-odoo-addons" --file deploy/odoo/Dockerfile --output type=cacheonly
+
       - name: Run native Odoo tests with the production image
         shell: bash
         run: |

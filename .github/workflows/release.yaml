@@ -122,7 +122,7 @@ jobs:
         run: just check-kubernetes
 
   odoo_addons:
-    name: Publish Inari Odoo addon artifact
+    name: Publish Inari Odoo addon image
     if: github.ref == 'refs/heads/main' && !inputs.windows_candidate
     needs: validate
     runs-on: ubuntu-24.04
@@ -141,7 +141,7 @@ jobs:
       - name: Install artifact tools
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
         with:
-          install_args: python uv flux2 cosign aqua:anchore/syft
+          install_args: python uv cosign aqua:anchore/syft
           cache: true
 
       - name: Stage addon and shared contracts
@@ -154,20 +154,26 @@ jobs:
         run: |
           printf '%s' "${REGISTRY_PASSWORD}" | cosign login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
 
-      - name: Publish immutable artifact
+      - name: Publish immutable image
         id: artifact
         shell: bash
         run: |
           set -euo pipefail
           artifact="ghcr.io/hadronomy/inari-odoo-addons"
-          flux push artifact "oci://${artifact}:sha-${GITHUB_SHA}" \
-            --path="${RUNNER_TEMP}/inari-odoo-addons" \
-            --ignore-paths='.git/' \
-            --source="https://github.com/${GITHUB_REPOSITORY}" \
-            --revision="main@sha1:${GITHUB_SHA}" \
-            --reproducible \
-            --output=json > "${RUNNER_TEMP}/inari-odoo-artifact.json"
-          digest="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"])' "${RUNNER_TEMP}/inari-odoo-artifact.json")"
+          # Odoo derives its asset URLs from file times, so each release needs
+          # its own date on the addon. The commit date is older than the
+          # checkout, and BuildKit lowers every newer time to it.
+          SOURCE_DATE_EPOCH="$(git show --no-patch --format=%ct HEAD)"
+          export SOURCE_DATE_EPOCH
+          docker buildx create --use > /dev/null
+          docker buildx build "${RUNNER_TEMP}/inari-odoo-addons" \
+            --file deploy/odoo/Dockerfile \
+            --provenance=false \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --metadata-file "${RUNNER_TEMP}/inari-odoo-image.json" \
+            --output "type=image,name=${artifact}:sha-${GITHUB_SHA},push=true,oci-mediatypes=true,rewrite-timestamp=true"
+          digest="$(jq -er '."containerimage.digest"' "${RUNNER_TEMP}/inari-odoo-image.json")"
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
           cosign sign --yes "${artifact}@${digest}"
 
