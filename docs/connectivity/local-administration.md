@@ -96,7 +96,7 @@ QUIC connection window of 256 KiB holds the bytes that arrive ahead of a reader.
 | CLI key in the OS secret store | In memory, one key per run | [ADR-0051](../adr/0051-admit-the-cli-by-elevation-for-one-connection.md) |
 | `interprocess` at both ends | `interprocess` for the listener, the standard library for the client | `interprocess` 2.4.11 opens a client pipe without `SECURITY_SQOS_PRESENT`, so the server could impersonate an elevated caller |
 | `after_handshake` hook | The check is the first line of the protocol handler | The endpoint has one ALPN, so the hook would repeat the check |
-| `Authorized<T>` on each request | Arrives with Client Grants in stage 2 | Every administrative request needs the same right |
+| `Authorized<T>` on each request | Arrives with Client Grants in stage 4 | Every administrative request needs the same right |
 | `EventFilter::All` | Removed | Nothing needs a second value |
 
 ## Acceptance
@@ -123,9 +123,11 @@ Results on `5a8ab816`, 2026-12-23, on a disposable `windows-2025` runner
 On macOS the readiness round trip has a p99 of 976 µs in a debug build, budget
 50 ms. The clippy and test jobs for the four crates pass on Linux and Windows.
 
-These scenarios have no evidence yet, so stage 1 stays open:
+These scenarios have no evidence yet:
 
-- Device Center admission by package identity.
-- The `SO_PEERPIDFD` binary check on Linux, which is not a shipped platform.
-- A UAC desktop. `runas /trustlevel` made the token without elevation.
-- WORKSTATION and the production MSIX, which still contains the Python Agent.
+| Scenario | When it runs |
+| --- | --- |
+| A desktop with UAC. `runas /trustlevel` made the token without elevation | Stage 1 stays open until then. It runs in the visit to WORKSTATION for the [printing test](security.md#prove-this-first) |
+| Device Center admission by package identity | Stage 6, with its first user |
+| The production MSIX, which still contains the Python Agent | Stage 7 |
+| The `SO_PEERPIDFD` binary check on Linux | Before Linux becomes a shipped platform |
