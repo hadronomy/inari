@@ -1,0 +1,22 @@
+[package]
+name = "usb-printing-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# A workspace of its own keeps the prototype out of the product build.
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Foundation",
+  "Win32_Graphics_Printing",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+strip = true

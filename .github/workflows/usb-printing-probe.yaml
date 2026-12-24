@@ -1,0 +1,46 @@
+name: USB printing probe
+
+on:
+  push:
+    branches: [prototype/usb-printing]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: prototypes/usb-printing
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          cargo build --locked --release
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item target/release/usb-printing-probe.exe, Test-UsbPrinting.ps1, README.md package
+
+      # The runner has no printer. This proves that the probe runs as LocalService.
+      - name: Run the script without a printer
+        run: |
+          ./package/Test-UsbPrinting.ps1 -ListOnly
+          $report = Get-Content (Get-Item package/usb-printing-*.txt)
+          if ($report -notcontains 'printers=0') { throw 'The probe did not run as LocalService.' }
+          if (Get-ScheduledTask -TaskName InariUsbPrintingProbe -ErrorAction Ignore) { throw 'The task stayed.' }
+          if (Test-Path "$env:ProgramData/InariUsbPrintingProbe-*") { throw 'The folder stayed.' }
+          Remove-Item package/usb-printing-*.txt
+
+      - name: Upload the package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: usb-printing-probe
+          path: prototypes/usb-printing/package
+          retention-days: 90
