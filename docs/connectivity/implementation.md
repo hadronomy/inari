@@ -1,283 +1,231 @@
 # Implement the connectivity redesign
 
-**Status:** Future implementation procedure. No stage is complete from research alone.
+**Status:** Stage 1 is built and merged. Stage 2 is next.
+**Updated:** 2026-12-23.
 
-Read [the target glossary](CONTEXT.md), [reference](README.md), and
-[Rust craft standard](rust-craft.md) first.
-Use these stages for an implementation task explicitly authorized by the user.
+Read [the target glossary](CONTEXT.md), [reference](README.md),
+[security model](security.md), and [Rust craft standard](rust-craft.md) first.
 This document is not authorization to deploy, publish, or replace a live service.
 
-The [security model](security.md) wins where a step below still names a Pairing
-Request, a Pairing Window, a worker process, a backup, or the Controller.
+## How the plan works
 
-## Stage discipline
+Each stage gives a person something that works, from the screen to the paper. No
+stage builds a layer that waits for a later stage to use it. The riskiest
+questions come first, because their answers can change the design.
 
-Each stage follows **design → implement → validate → review → complete**.
-Record the interface, ownership, data access patterns, and acceptance scenarios
-before implementation. Start from the pick tables in the
-[layer crates research](../rust-layer-crates-research.md) and the
-[modern Rust research](../rust-modern-craft-research.md). A stage that changes a
-pick records the evidence in its design record. Use the [craft standard](rust-craft.md#design-the-caller-experience-first)
-to design the API from complete caller workflows.
+| Stage | What works at the end | Main risk it removes |
+| --- | --- | --- |
+| [1](#1-local-administration) | `inari status` | The service and its accounts on Windows |
+| [2](#2-reach-the-agent-from-the-browser) | A POS page talks to the Agent | Browser network and key exchange rules |
+| [3](#3-print-a-test-receipt) | `inari test-print POS-80` | USB printing without a driver |
+| [4](#4-print-a-pos-receipt) | A sale in Odoo prints | Access, renewal, and recovery |
+| [5](#5-drawer-scale-and-scanner) | The full till works | Live Device streams |
+| [6](#6-device-center) | The desktop app on Rune | The user interface framework |
+| [7](#7-replace-the-python-agent) | The shop runs on Rust only | The real installation |
 
-Execute validation against the implemented stage. Test small increments during
-implementation, then run its full completion validation and craft review.
-Do not advance until the stage's completion criterion and the
-[craft gate](rust-craft.md#stage-completion-gate) pass.
-Fix defects in the current stage. Record an unavailable required target as a blocker.
+The Python Agent serves the shop until stage 7. Stages 2 to 6 do not change it,
+apart from the defects that the shop reports.
 
-Every completed runtime stage leaves working behavior for the next stage to extend.
-Each stage implements the selected stack without a comparison experiment.
-Stage 7 validates packaged release artifacts in addition to each stage's evidence.
+### Rules for each stage
 
-## 0. Establish the implementation baseline
+1. Write the design record first: the caller example, the types, the owner of
+   each state, the limits, and the acceptance scenarios.
+2. Build the smallest version that works from end to end. Then add to it.
+3. Run the acceptance scenarios on each [shipped platform](baseline.md#shipped-platforms)
+   under its real account.
+4. Pass the [craft gate](rust-craft.md#stage-completion-gate).
+5. Write the results in the design record. Mark a scenario that did not run as
+   not run. An unavailable host or Device keeps the stage open.
 
-### Produce the baseline
+Start from the picks in the [layer crates research](../rust-layer-crates-research.md)
+and the [modern Rust research](../rust-modern-craft-research.md). A stage that
+changes a pick records the evidence. A check that needs WORKSTATION or the POS
+lane needs approval from their owner each time.
 
-1. Read the active checkout's `AGENTS.md`, glossary, architecture, and release configuration.
-2. Record the branch, commit, supported OS architectures, and relevant contract versions.
-3. Compare the inspected research revisions with the actual implementation.
-4. Inventory required Controller gates and Odoo fields at each public authorization boundary.
-5. Map each field to generic authority or the owning Device Adapter.
-6. Record the POS browser fleet: browser families and versions, Agent shapes, and Local Network Access policy.
-   The [baseline](baseline.md) holds the record.
-7. Record each managed surface that the Iroh Controller path replaces or removes.
-8. Select one bounded end-to-end slice and its acceptance scenarios.
-9. Inspect Rust manifests, toolchain, formatting, lints, and neighboring module interfaces.
-10. Record module owners, caller examples, data access patterns, and resource budgets for the first slice.
-11. Confirm that the "do now" items in the [DX research](../rust-dx-research.md#do-now) are merged:
-    toolchain, MSRV, inherited lints, profiles, dependency cooldown, and the single `just check` gate.
+Stage 0 recorded the facts about the shop, the hosts, and the current code. The
+[baseline](baseline.md) holds them.
 
-### Validate the baseline
+## 1. Local administration
 
-1. Trace each coupled field and setup gate to current code and its target owner.
-2. Review the first slice's caller API and invariants before implementation starts.
-3. Run the relevant baseline checks, including any changed authoring configuration.
-4. Record existing failures and resolve those that block the first slice's completion criteria.
+**Works at the end:** An administrator runs `inari status` and sees the live state
+of the Agent. The [design record](local-administration.md) has the results.
 
-**Complete when:** Every coupled field and setup gate has an owner and a target
-disposition. The Odoo server path and shipped platforms are explicit. The first
-slice has a concrete observable result. No runtime decision relies on an old
-research revision as proof of current code. Authoring policies are explicit and
-validated. The applicable [craft gate](rust-craft.md#stage-completion-gate) passes.
+**Open:** One check on a desktop with UAC, during the same visit to WORKSTATION as
+the printing test of stage 3. Device Center admission moved to stage 6, where its
+first user is. The production package moved to stage 7.
 
-## 1. Implement protected local administration
+## 2. Reach the Agent from the browser
 
-### Design and implement
+**Works at the end:** An HTTPS page in Edge calls `readiness` on an Agent on
+another computer, and the call has no certificate and no prompt.
 
-1. Read the [local IPC audit](../local-ipc-alternatives-research.md) and the
-   [analogs research](../rust-architecture-analogs-research.md).
-2. Pin Iroh 1.6 or later, irpc 1.0, `interprocess`, and Tokio.
-3. Define installer account policy, the CLI admission rule, and authentication of both peers.
-4. Implement Key Registration: one bounded exchange over a peer-checked pipe or socket.
-5. Bind a loopback Iroh endpoint with no relay or address lookup, and admit only registered keys.
-6. Implement one typed readiness call and one bounded event subscription over the administrative protocol.
-7. Keep OS peer checks inside the registration channel and Iroh details inside the SDK and Agent boundaries.
-8. Implement reconnect, finite limits, peer rejection, key replacement, and endpoint lifecycle behavior.
+### Build in stage 2
 
-### Validate after implementation
+1. The relay inside the Agent, on `ws://` with an IP address. It admits only known
+   origins.
+2. The SDK compiled to WebAssembly, with the X25519MLKEM768 key exchange.
+3. A page that connects, calls `readiness`, and reconnects.
+4. The browser key that signs a value from the TLS session.
 
-1. Compile readiness, event subscription, and recovery examples through the caller API.
-2. Run Agent under each real service account and Device Center under another authorized account.
-3. Reject an unauthorized account, an unregistered key, and an impersonated Agent endpoint.
-4. Validate the Windows DACL, the Agent service SID as pipe owner, package identity, first-instance protection, and remote rejection.
-5. Validate Unix directory ownership, group access, `SO_PEERPIDFD` binary checks, permissions, and stale socket handling.
-6. Validate request limits, slow subscribers, reconnect, and Agent restart.
-7. Measure queue and memory bounds under the recorded workload. Review API depth and ownership.
+Read the [browser transport research](../browser-agent-transport-research.md) first.
 
-**Complete when:** Key Registration and the administrative protocol work on every
-shipped OS architecture under the real account boundary. Unauthorized processes
-and unregistered keys fail. Memory remains bounded. Device Center reconnects
-without external pairing. The Windows channel and both-peer authentication have
-execution evidence. The [craft gate](rust-craft.md#stage-completion-gate) passes.
+### Prove in stage 2
 
-## 2. Define generic contracts and authority
+- The page connects in the Edge version of the till, from the origin of Odoo.
+- The session uses X25519MLKEM768. A classical client fails.
+- The page reconnects after an Agent restart and after a changed address.
+- The internet connection is off during the test.
+- The size, load time, and round trip of the SDK are measured and get a budget.
+- A page from another origin and a signature from another session both fail.
 
-### Design and implement
+**If the key exchange has no usable WebAssembly provider,** stop and change
+[ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md) first. If Edge
+blocks the connection, use the first fallback in
+[ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md).
 
-1. Create the contract crate: domain wire types and request enums for Device and administrative protocols.
-2. Specify Contract Major, typed errors, finite limits, deadlines, and operation permissions.
-3. Specify Client identity, grant scope, key binding, expiry, and revocation rules.
-4. Specify Idempotency Key scope, work fingerprints, and conflicting-submission behavior.
-5. Specify event identity, gap behavior, snapshot or replay, and Job Reconciliation.
-6. Keep generated wire types behind domain mappings and the client boundary.
-7. Implement validated domain types, matchable errors, authority checks, and a reference Client without Odoo fields.
-8. Document the SDK API through complete submission, event recovery, and reconciliation examples.
-9. Implement contract fixtures as committed encoded messages. Update the glossary and protocol documents with the new boundary.
+## 3. Print a test receipt
 
-### Validate after implementation
+**Works at the end:** `inari devices` finds `POS-80` without setup, and
+`inari test-print POS-80` prints the INARI check receipt.
 
-1. Compile caller examples and run typed acceptance, rejection, event, and reconciliation scenarios.
-2. Exercise two independent Clients against the same application services.
-3. Validate grant isolation, conflicting submissions, ordering, finite limits, and fixture stability.
-4. Review public types and module boundaries against the API Guidelines and the craft standard.
+### Before stage 3
 
-**Complete when:** Contract fixtures cover typed acceptance, rejection, and events.
-Two Clients have isolated grants, execution state, content, and Idempotency Keys.
-The generic authority contains no required Odoo business field. Contract fixtures
-fail on an unintended wire change. Every exposed operation has a documented permission and limit.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+Run the [hardware test](security.md#prove-this-first) with a small temporary
+program. Its result chooses between direct USB and the print queue
+([ADR-0053](../adr/0053-drive-printers-directly-in-safe-rust.md)). It can run at
+any time before this stage.
 
-## 3. Implement Agent-owned pairing and SDK recovery
+### Build in stage 3
 
-### Design and implement
+1. The `engine` crate: accept, schedule, run, and finish Device Work. It does no
+   I/O, and time is an input.
+2. The store: one actor owns SQLite with `synchronous=FULL`. One transaction
+   accepts the work and its raster.
+3. The printer Driver for USB and TCP, with a deadline on each write.
+4. The raster step in the SDK. The same image always gives the same dots.
+5. `inari devices` and `inari test-print`.
 
-1. Read the pairing and identity sections of [the reference](README.md#pairing-identity-and-revocation).
-2. Design pairing state transitions, persistence transactions, typed errors, and the SDK recovery interface.
-3. Persist protected Agent identity and Client associations under one storage owner.
-4. Implement bounded Pairing Requests with key proof, expiry, and atomic consumption.
-5. Implement local review, approval, decline, grant expiry, and revocation.
-6. Expose administrative methods only through authorized local access.
-7. Implement SDK identity storage, saved pairing, reconnect, and Job Reconciliation.
-8. Implement explicit lost-key, key-rotation, backup, and restore behavior.
+The test receipts are the two that exist: the INARI check with accents, Code 128,
+and QR, and the full MIZONA sample
+([current behavior](../printer-test-receipts.md)).
 
-### Validate after implementation
+### Prove in stage 3
 
-1. Compile first-pairing, saved-pairing, and reconciliation caller examples.
-2. Validate concurrent approvals, replay, decline, expiry, restart, and active revocation.
-3. Validate storage failure, key replacement, backup, and restore against the authority rules.
-4. Review transaction ownership, credential lifetimes, and bounded request state.
+- Both receipts print from end to end, and a phone reads each code.
+- With the printer off, the cover open, or no paper, the command gives the true
+  reason within its deadline.
+- Power loss at each step of a print gives Printed, Failed, or Outcome Unknown,
+  and never a second copy.
+- A repeated Idempotency Key prints once. A repeated key with other content fails.
+- A full queue refuses new work with a typed error.
 
-**Complete when:** One approved association survives restart. A repeated or
-expired request creates no authority. One revoked Client loses access while
-another continues. A lost response creates no extra physical output. Device
-Center itself requires no external QR flow. Key replacement cannot bypass approval.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+## 4. Print a POS receipt
 
-## 4. Implement and validate remote and browser paths
+**Works at the end:** An administrator runs `inari invite odoo` and pastes the
+result in Odoo. A cashier completes a sale and the receipt prints. The Controller
+has no part in it.
 
-### Design and implement
+### Build in stage 4
 
-1. Read the [network research](../inari-connectivity-alternatives-research.md) and the [browser transport research](../browser-agent-transport-research.md).
-2. Run the browser research prototype questions on the recorded fleet browsers before the browser SDK build.
-3. Specify the Device protocol identifiers, message limits, and domain mappings.
-4. Persist the endpoint key and configure production relay and lookup candidates.
-5. Restrict unknown peers to the bounded pairing surface during an active pairing window.
-6. Authorize every Device operation through the same Agent application services.
-7. Keep remote transport state and generated binding details behind the SDK interface.
-8. Embed the relay in Agent and build the Rust SDK for WebAssembly, with the browser identity binding, the [ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md) key exchange group, relay candidates from the Device Binding, and the [ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md) Pairing Window.
-9. Record relay availability, metadata, abuse, operating cost, and support ownership.
+1. Invitations and Client Grants, with `inari invite`, `inari clients`, and
+   `inari revoke`.
+2. The `rcan` delegation: Odoo signs it, and the Agent checks it. Shared fixtures
+   test the Python and the Rust side.
+3. [Automatic renewal](security.md#nothing-to-renew-by-hand) of the delegation
+   and of the Agent addresses.
+4. The Odoo settings page, the browser SDK in the POS, and the receipt print.
+5. Reconciliation after a lost reply, a page reload, or an Agent restart.
 
-### Validate after implementation
+### Prove in stage 4
 
-1. Exercise the generic caller workflows through the remote transport and bindings.
-2. Validate direct connection, blocked UDP, relay use, network change, and restart.
-3. Validate the POS browser path offline, on loopback and on a shared Agent Host, on every fleet browser.
-4. Measure the WebAssembly SDK size, load time, and relay latency against the recorded budgets.
-5. Measure connection recovery, frame limits, memory, and slow-peer behavior.
-6. Review protocol framing, cancellation, and domain mappings before recording adoption.
+- From a clean Odoo and Agent to the first receipt: one command, one paste, one
+  choice of printer. Record the time.
+- A new till prints with no step by a person.
+- With a delegation of a few minutes, a till prints across several renewals with
+  no pause and no message.
+- The Agent Host gets a new address while every till is closed. The tills print
+  when they open.
+- Odoo and the internet are off. The till prints until its delegation expires. It
+  starts again by itself when Odoo returns.
+- Revocation stops one till at once, and the other tills continue.
+- A used invitation, an old one, a copied delegation, and a neutralized copy of the
+  database all give no access.
+- A lost reply and a reload during a print give no second receipt.
 
-**Complete when:** Native and browser Clients complete their required
-flows without a Controller or Odoo assertion issuer. Network changes preserve
-trusted identity. Production relay and lookup ownership is explicit. Required
-offline behavior has execution evidence on each fleet browser. Tailcat comparison is required only for a concrete Iroh failure.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+## 5. Drawer, scale, and scanner
 
-## 5. Deliver the pairing experience and integrations
+**Works at the end:** The till opens its drawer, reads the scale, and receives
+barcodes through the Rust Agent.
 
-### Design and implement
+### Build in stage 5
 
-1. Design complete user flows and Device Adapter APIs using the established client boundary.
-2. Implement the connection states from [the reference](README.md#pairing-experience-and-connection-states).
-3. Implement Connect Inari, invitation links, QR review, and the authenticated headless CLI.
-4. Show Client identity, requested Device access, expiry, and one clear approval action.
-5. Keep manual IP, port, certificate, company, and Controller fields outside the default flow.
-6. Add native discovery only if it removes a demonstrated manual step.
-7. Move Odoo business scope, receipt rendering, and workflow rules into the Odoo Device Adapter, outside the SDK.
+1. The drawer pulse as Device Work with its own permission.
+2. Scale and scanner readings as streams with a bounded buffer and visible gaps.
+3. A lease for each Device that one till uses at a time.
 
-### Validate after implementation
+### Prove in stage 5
 
-1. Exercise clean installation, slow startup, first pairing, saved pairing, and decline through the UI and CLI.
-2. Run Odoo and a plain integration concurrently through the generic contract.
-3. Revoke one Client and validate the other Client's continued access.
-4. Measure manual fields, approvals, first Device Test time, and unexpected repeat pairing.
-5. Review caller code for duplicated lifecycle work and Odoo fields in core APIs.
+- A lost reply never opens the drawer twice.
+- An old or missing weight never looks like a new one.
+- Two tills compete for one scale, and only the lease holder reads it.
+- A slow page costs the Agent no memory and delays no other till.
+- A Device that is unplugged and plugged in again comes back by itself.
 
-**Complete when:** Clean installation reaches useful Device state without a
-Controller. Startup never appears as a false failure. Both integrations work
-concurrently and one revocation leaves the other intact. User effort has recorded
-measurements. Optional discovery does not introduce another authority service.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+## 6. Device Center
 
-## 6. Complete the Rust runtime and storage cutover
+**Works at the end:** The desktop app shows the Agent, the Devices, the work, and
+the connected applications. It can create an invitation. It runs on Rune.
 
-### Design and implement
+### Build in stage 6
 
-1. Record the current Drivers and platform behavior that the Rust Drivers replace.
-2. Design the Device Work engine as a sans-IO core: admission, leases, state, and timers with time as an input.
-3. Implement the Tokio shell that runs Drivers, and one actor that owns the `rusqlite` store with `synchronous=FULL`.
-4. Keep service installation and control in the `inari` executable.
-5. Create the new store as the only migration owner. Cut over after a POS Drain and import nothing ([ADR-0045](../adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)).
-6. Implement Shared Device scheduling and authoritative Exclusive Device leases.
-7. Implement Output Evidence, Outcome Unknown, and explicit recovery decisions.
-8. Move Device Center to Rune on the SDK, and move the SDK users and Device Adapters to the adopted contract.
-9. Move the Controller to Iroh pairing with a fleet Client Grant.
-10. Remove the Python Agent, Zenoh, step-ca, HTTPS enrollment, and obsolete setup gates at the completed boundary.
+1. Admission of Device Center by its package identity
+   ([ADR-0044](../adr/0044-register-local-administrator-keys-through-the-os.md)).
+2. The app on the same SDK calls as the CLI. It holds no rule of its own.
+3. Tray, startup, notifications, and the connection states of the
+   [reference](README.md#pairing-experience-and-connection-states).
 
-### Validate after implementation
+### Prove in stage 6
 
-1. Validate a clean first start, backup, restore, key continuity, and revoked grants.
-2. Validate real Devices, Shared Device scheduling, and Exclusive Device leases.
-3. Validate failure during Device I/O, restart, shutdown, and Job Reconciliation.
-4. Profile representative scheduling and event workloads against the recorded resource budgets.
-5. Review state ownership, collection layout, Driver APIs, migrations, and completed-boundary cleanup.
+- A program with another package identity gets no access.
+- A slow start of the Agent shows Starting and not a failure.
+- The Agent and its accepted work continue when the app closes.
+- A keyboard and a screen reader reach each action.
+- Headless scenes gate each Rune update.
 
-**Complete when:** The Rust Agent owns one functioning runtime and authoritative
-store. Device execution and recovery pass under real service packaging. A clean
-installation reaches readiness without earlier state. No Python, Zenoh, or
-certificate enrollment path remains. The Controller is optional and cannot block
-local readiness or pairing.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+## 7. Replace the Python Agent
 
-## 7. Validate the release
+**Works at the end:** The shop runs on the Rust Agent. The repository has no
+Python Agent, no Zenoh, no step-ca, and no local certificate.
 
-### Assemble the release
+### Build in stage 7
 
-1. Finish contract fixtures, generated models, migrations, installer docs, and configuration templates together.
-2. Add the release notes required by the repository's Tegami workflow.
-3. Build the candidate artifacts and record their versions and supported target matrix.
+1. The signed MSIX with the Rust Agent, the CLI, and Device Center.
+2. The cutover: drain the POS, install, invite Odoo, print. The new store imports
+   nothing ([ADR-0045](../adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)).
+3. The removal of the Python Agent, the Zenoh routers, step-ca, HTTPS enrollment,
+   the GPUI app, and the old setup gates. The Controller leaves the installation.
+4. The release notes, the installation guide, and an updated
+   [architecture](../../ARCHITECTURE.md).
 
-### Validate after implementation
+### Prove in stage 7
 
-Validate these scenarios against the shipped artifacts, not only development processes:
+Run these against the packaged files and not a development build:
 
 | Scenario | Required result |
 | --- | --- |
-| Clean install without infrastructure | Agent and Device Center reach local readiness |
-| Close Device Center | Agent and accepted Device Work continue |
-| Start Agent slowly | UI shows Starting until readiness |
-| Two integrations and one busy Client | Grants, queues, content, and events remain isolated and bounded |
-| Shared and Exclusive Devices | Safe scheduling and authoritative lease enforcement |
-| Declined, expired, replayed pairing | No Client Grant appears |
-| Restart and changed network | Saved identities reconnect without another pairing |
-| Revoked Client and active subscription | Further access stops while other Clients continue |
-| Response lost during Device I/O | Reconciliation preserves one work identity and physical evidence |
-| Event gap or changed Agent Boot Identity | Authorized snapshot or replay restores state without invented Device events |
-| Blocked UDP and relay failure | Documented recovery and delivery outcomes |
-| Invalid local peer or fake Agent listener | Access fails under the real OS account policy |
-| Oversized request or stalled reader | Finite resource use and typed failure or recovery |
-| Database restore or lost identity | Explicit recovery preserves revocation and work safety |
-| Diagnostics export | No secrets or business Device Work content |
+| Clean installation with no other service | A receipt prints, with the steps of stage 4 and no others |
+| All scenarios of stages 1 to 6 | Pass on the installed package |
+| Upgrade and restart of the Agent Host | Grants stay, and the tills reconnect by themselves |
+| Lost key file or damaged database | The Agent starts empty, says so, and a new invitation repairs it |
+| Uninstall | No service, key, or receipt data stays |
+| Diagnostics export | No secret and no receipt content |
+| One day in the shop | No lost and no double receipt. Memory stays inside its budget |
 
-1. Run the repository's required validation commands for every changed surface.
-2. Run Rust commands through `mbx` and use the repository's package and worktree tools.
-3. Record platform results, remaining limits, and measured UX and resource behavior.
-4. Review the complete shipped caller APIs and module boundaries against the craft standard.
-5. Update this directory's decision statuses and the current architecture after the implementation passes.
+Practice the cutover and the way back to the old package before the shop closes
+for it. The owner of the shop approves the cutover.
 
-**Complete when:** Every required scenario has a passing result for its shipped
-target. The documented platform matrix matches tested artifacts. No production
-readiness claim rests on a source audit or demonstration alone.
-The [craft gate](rust-craft.md#stage-completion-gate) passes.
+## Hand over between tasks
 
-## Handoff between implementation tasks
-
-Record the stage, branch and commit, adopted versions, and contract and database revisions.
-Record passing scenarios, failures, open decisions, and the next completion criterion.
-Link the interface design record, code, tests, and source evidence.
-Record craft review findings and their resolution, collection choices, and resource measurements.
-Record validation commands and results. Mark an unexecuted scenario as unexecuted.
-Keep this reference authoritative for design changes; keep measurements with
-the implementation evidence. A completed task never means the whole redesign
-is complete unless every required stage has evidence.
-An incomplete craft gate keeps the current stage open and blocks the next stage.
+Record the stage, the commit, the versions, the results, and the next step in the
+design record of the stage. Link the code and the evidence. A stage is complete
+only when each required scenario has a result.

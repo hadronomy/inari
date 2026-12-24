@@ -1,9 +1,10 @@
 # Implementation baseline
 
-**Status:** Stage 0 record. Updated 2026-12-07.
+**Status:** Stage 0 record of 2026-12-07. The dispositions follow the
+[security model](security.md) of 2026-12-23.
 
-This file records the facts that [stage 0](implementation.md#0-establish-the-implementation-baseline)
-needs. Each section names its source and the date of the check.
+This file records the facts that the [plan](implementation.md) starts from. Each
+section names its source and the date of the check.
 
 ## POS browser fleet
 
@@ -128,7 +129,7 @@ Source: `mze-infra` at `83329de` (`docs/inari.md`, `docs/operations.md`), checke
   `https://inari.eden.mizonaecologica.es` with an OIDC workload credential
   from OpenBao. ZITADEL is the issuer.
 - The Controller reaches the Agent through three Zenoh routers.
-  [ADR-0046](../adr/0046-carry-the-managed-plane-over-iroh.md) replaces them.
+  The cutover removes them.
 
 Production state: Inari is installed. Receipt activation stays off until the
 Device Test and the Client Pairing complete. Managed dispatch is disabled. The
@@ -142,49 +143,49 @@ Source: `main` at `52f09f5e`. Paths are relative to
 `packages/odoo-inari/inari_devices/` unless they start with `crates/` or
 `packages/`.
 
-Owners use the roles from the [reference](README.md#component-boundaries). Odoo
-business fields stay in the Odoo Device Adapter. The Agent never authorizes on
-an Odoo field.
+Owners use the roles from the [reference](README.md#component-boundaries). "Remove"
+means that the Rust product drops the row. Odoo business fields stay in the Odoo
+Device Adapter. The Agent never authorizes on an Odoo field.
 
 ### POS browser and Agent
 
 | Field or gate | Current code | Target owner | Disposition |
 | --- | --- | --- | --- |
 | `inari.agent.endpoint.origin` | `models/pairing.py` | Odoo Device Adapter; the Agent records it in the Client Pairing | Keep |
-| `inari.agent.endpoint.endpoint_url`, `certificate_fingerprint` | `models/pairing.py` | The Agent publishes; the Odoo Device Adapter stores | Replace with the browser `EndpointId` and relay candidates ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) |
+| `inari.agent.endpoint.endpoint_url`, `certificate_fingerprint` | `models/pairing.py` | The Agent signs its addresses; the Odoo Device Adapter stores the record | Replace with the Agent `EndpointId` and its pkarr record ([rules](security.md#nothing-to-renew-by-hand)) |
 | `inari.agent.endpoint.state`, `last_seen_at` | `models/pairing.py` | Odoo Device Adapter | Keep |
-| `inari.pairing.assertion`: key thumbprint, origin, Agent, POS configuration, session, Organization, Site, issuer, `jti`, expiry | `models/pairing.py`, `services/pairing_assertions.py` | The Odoo Device Adapter signs; the Agent verifies | Keep. The Agent field holds the Agent `EndpointId` ([ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md)) |
-| Local token, DPoP, `/auth/*`, `/pairing/v1/*` | `packages/agent/inari/local_api`, `static/src/client_pairing.js` | Agent | Replace with the binding proof and irpc pairing methods (ADR-0047, ADR-0049) |
+| `inari.pairing.assertion`: key thumbprint, origin, Agent, POS configuration, session, Organization, Site, issuer, `jti`, expiry | `models/pairing.py`, `services/pairing_assertions.py` | The Odoo Device Adapter signs a delegation; the Agent checks it | Replace with the `rcan` delegation ([ADR-0052](../adr/0052-connect-odoo-once-and-let-it-delegate.md)) |
+| Local token, DPoP, `/auth/*`, `/pairing/v1/*` | `packages/agent/inari/local_api`, `static/src/client_pairing.js` | Agent | Replace with the invitation and the binding proof (ADR-0047, ADR-0052) |
 | `pos.config` receipt, cash drawer, scale, and scanner bindings | `models/pos_config.py` | Odoo Device Adapter | Keep. Their endpoint part follows the `endpoint_url` row |
-| Device Binding and Binding Revision: `driver_profile_digest`, `normalized_options`, `authorization_digest` | `models/bindings.py` | Odoo Device Adapter | Keep in Odoo. The Agent authorizes by Client Grant and Device |
+| Device Binding and Binding Revision: `driver_profile_digest`, `normalized_options`, `authorization_digest` | `models/bindings.py` | Odoo Device Adapter | Keep the chosen Device and its options. Remove the digests ([ADR-0053](../adr/0053-drive-printers-directly-in-safe-rust.md)) |
 | Print Intent identity: `idempotency_key`, `payload_fingerprint`, `origin_submission_key`, `contract_version` | `models/work.py` | The Odoo Device Adapter builds it; the Agent scopes the Idempotency Key to the Client | Keep. `contract_version` becomes the Contract Major in the ALPN |
-| Device Test Result: `signed_result`, `driver_profile_digest`, `pattern_version` | `models/bindings.py`, `packages/agent/inari/device_tests` | The Agent produces Output Evidence; Odoo stores the result | Keep |
+| Device Test Result: `signed_result`, `driver_profile_digest`, `pattern_version` | `models/bindings.py`, `packages/agent/inari/device_tests` | The Agent reports Output Evidence; Odoo stores the result | Keep the result. Remove the signature and the digest ([ADR-0055](../adr/0055-trust-the-session-instead-of-signing-each-message.md)) |
 | Drawer intents, scale lease, event lease | `/v1/drawer-intents`, `/v1/events/*` | Agent | Change the transport to irpc streams (ADR-0047) |
 
 ### Odoo and Controller
 
 | Field or gate | Current code | Target owner | Disposition |
 | --- | --- | --- | --- |
-| `inari.connection.wizard`: `controller_url`, `organization_uuid`, `issuer_url`, `client_id` | `models/inventory.py` | Odoo Device Adapter | Keep |
-| `inari.workload.identity` and its OpenBao credential | `models/setup.py`, `services/workload_identity.py`, `services/openbao.py` | Odoo Device Adapter | Keep for Inventory reads |
-| Inventory projection: Organization, Site, Agent, Device, Device Capability | `models/projections.py`, `services/inventory.py`, `GET /api/inari/v1/workload/inventory` | The Controller publishes; Odoo keeps read-only copies | Keep. `inari.agent.endpoint_url` and `certificate_fingerprint` change to `EndpointId` |
+| `inari.connection.wizard`: `controller_url`, `organization_uuid`, `issuer_url`, `client_id` | `models/inventory.py` | Odoo Device Adapter | Replace with the settings page that takes an invitation (ADR-0052) |
+| `inari.workload.identity` and its OpenBao credential | `models/setup.py`, `services/workload_identity.py`, `services/openbao.py` | None | Remove. Odoo signs with its own `certificate.key` (ADR-0052) |
+| Inventory projection: Organization, Site, Agent, Device, Device Capability | `models/projections.py`, `services/inventory.py`, `GET /api/inari/v1/workload/inventory` | The Agent lists its Devices to the settings page | Remove the Controller source. Odoo stores the chosen Devices (ADR-0052) |
 | `inari.managed.work`, the Managed Work client, `/api/inari/v1/managed-work/*` | `models/projections.py`, `services/managed_work.py`, `crates/controller/src/managed_gateway` | None | Remove ([ADR-0050](../adr/0050-remove-managed-work.md)) |
 | Report Binding, Report Sequence, Report Sequence Document | `models/bindings.py`, `models/reporting.py` | None | Remove (ADR-0050) |
 | `inari.webhook.delivery`, `inari.reconciliation.cursor` | `models/recovery.py` | None | Remove (ADR-0050) |
 | Controller jobs: `/agents/{agent_id}/jobs`, `/jobs/{job_id}`, cancellation | `crates/controller/src/http/routes/api/inari.rs`, `managed_gateway/jobs.rs` | None | Remove (ADR-0050) |
-| `inari.release.set` | `models/setup.py`, `packages/agent` | The release owner signs; the Agent and Odoo check | Keep |
-| Decommission Run, Evidence, Purge Authority | `models/recovery.py`, `packages/agent` purge | Odoo starts the run; the Agent executes it | Keep. Build after the cutover |
-| `inari.setup.state`: `state`, `contract_major`, `addon_version`, `controller_url` | `models/setup.py` | Odoo Device Adapter | Change. Local POS readiness must not depend on the Controller |
+| `inari.release.set` | `models/setup.py`, `packages/agent` | None | Remove. The Contract Major is in the protocol name |
+| Decommission Run, Evidence, Purge Authority | `models/recovery.py`, `packages/agent` purge | None | Remove. Revoke the grant, then uninstall |
+| `inari.setup.state`: `state`, `contract_major`, `addon_version`, `controller_url` | `models/setup.py` | Odoo Device Adapter | Replace with one connection state for each Agent |
 | `inari.alert` | `models/setup.py` | Odoo Device Adapter | Keep |
 
 ### Controller and Agent
 
 | Field or gate | Current code | Target owner | Disposition |
 | --- | --- | --- | --- |
-| Enrollment and invitations: `/enrollments`, `/invitations/{invitation_id}` | `crates/controller/src/http/routes/api/inari.rs` | Agent pairing | Replace with an iroh invitation ticket (ADR-0046) |
+| Enrollment and invitations: `/enrollments`, `/invitations/{invitation_id}` | `crates/controller/src/http/routes/api/inari.rs` | Agent | Replace with the invitation of the Agent (ADR-0052) |
 | Credential retirement: `/agents/{agent_id}/credential-retirement` | same file | Agent | Replace with Client Grant revocation |
-| Zenoh routers, Router policy, step-ca, mTLS identities, the Router acknowledgment in `/readyz` | `crates/controller/src/zenoh`, `managed_gateway/router_policy*.rs` | None | Remove at the cutover (ADR-0046) |
-| Fleet reads and audit: `FleetRead`, `AuditRead` permissions | `crates/controller/src/identity` | Controller | Keep |
+| Zenoh routers, Router policy, step-ca, mTLS identities, the Router acknowledgment in `/readyz` | `crates/controller/src/zenoh`, `managed_gateway/router_policy*.rs` | None | Remove at the cutover |
+| Fleet reads and audit: `FleetRead`, `AuditRead` permissions | `crates/controller/src/identity` | Controller | Parked with the Controller (ADR-0052) |
 | Managed dispatch in the Python Agent | `packages/agent/inari/gateway`, `spool` | None | Remove with the Python Agent at the cutover (ADR-0050) |
 
 ## Shipped browser workflow
@@ -203,8 +204,8 @@ Source: `static/src/` at `52f09f5e`.
 | Client Pairing | `client_pairing.js`, `client_pairing_dialog.js` |
 
 Offline requirements: the POS keeps printing, opening the drawer, and reading
-the scale and scanner with the WAN and Odoo down, within the
-[ADR-0014](../adr/0014-limit-offline-client-trust.md) limits. The Odoo POS
+the scale and scanner with the WAN and Odoo down, until the delegation of the
+browser expires. The Odoo POS
 service worker serves the cached page and the WASM module. Odoo and the WAN are
 not on the device path (ADR-0047).
 
