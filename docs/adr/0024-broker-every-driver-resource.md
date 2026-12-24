@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0053"]
 ---
 
 # Broker every Driver resource

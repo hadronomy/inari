@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0052"]
 ---
 
 # Use OIDC for the Odoo workload

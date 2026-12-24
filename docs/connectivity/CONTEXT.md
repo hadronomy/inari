@@ -66,16 +66,20 @@ _Avoid_: browser lock, POS configuration
 ## Identity and access
 
 **Client Pairing**:
-The approved association between a durable Client identity and one Agent.
+The saved association between a Client key and one Agent, made by an Invitation.
 _Avoid_: login, transport handshake, Odoo origin binding
 
 **Client Grant**:
 Agent-owned permission for a Client to use specified Devices and Device Capabilities within explicit bounds.
 _Avoid_: ticket, local token, shared credential
 
-**Pairing Request**:
-A time-limited request that binds a proposed Client identity, target Agent, and requested access for approval.
-_Avoid_: login, reusable bearer grant
+**Invitation**:
+A one-time secret from an Agent Administrator that connects one application with the access it names.
+_Avoid_: Pairing Request, enrollment token, ticket
+
+**Delegation**:
+A short-lived signed statement in which a granted Client passes part of its Client Grant to another key.
+_Avoid_: access token, Pairing Assertion, ticket
 
 **Key Registration**:
 The one-time binding of a local Client's transport key to an Agent Administrator, verified by the operating system.

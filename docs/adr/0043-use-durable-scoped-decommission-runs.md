@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0055"]
 ---
 
 # Use durable scoped Decommission Runs

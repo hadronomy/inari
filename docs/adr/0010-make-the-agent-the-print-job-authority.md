@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ["0055"]
 ---
 
 # Make the Agent the Print Job authority

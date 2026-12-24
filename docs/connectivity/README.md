@@ -1,7 +1,7 @@
 # Connectivity redesign
 
 **Status:** Target design for future implementation. Runtime behavior is unchanged.
-**Updated:** 2026-12-06.
+**Updated:** 2026-12-23.
 
 This is the canonical reference for the connectivity redesign. It records the
 selected stack and separates it from remaining technology recommendations.
@@ -12,6 +12,7 @@ The [decision record](#decision-record) lists the choices made on 2026-12-06.
 | [Target glossary](CONTEXT.md) | Generic terms and their boundaries |
 | [Implementation baseline](baseline.md) | Stage 0 facts: the POS browser fleet and the Agent shape |
 | This reference | Requirements, design, technology choices, and open decisions |
+| [Security model](security.md) | Threats, trust, and the rules for a new key, token, or approval |
 | [Implementation guide](implementation.md) | Ordered work with completion criteria |
 | [Rust craft standard](rust-craft.md) | API, deep module, data layout, authoring, and stage gates |
 | [Research index](#research-index) | Primary sources and alternative designs |
@@ -53,7 +54,7 @@ generalizes those terms. It does not change the current protocol.
 - Inari ships two executables: `inari` (Agent service and CLI) and Device Center.
 - Several independent integrations use the same generic device contract concurrently.
 - Core contracts and permissions contain no required Odoo business fields.
-- Installation and pairing use automatic discovery or explicit invitations, with minimal manual input.
+- An administrator connects an application once, with one invitation. Its browsers need no approval.
 - Saved identity survives restart and network changes. Reconnect does not create another Client Pairing.
 - Physical execution keeps precise Output Evidence and Outcome Unknown behavior.
 - Each implementation stage must pass the [Rust craft gate](rust-craft.md#stage-completion-gate) before the next stage starts.
@@ -61,8 +62,9 @@ generalizes those terms. It does not change the current protocol.
 The default needs no PostgreSQL, OIDC, step-ca, Zenoh Router, or fleet service.
 Remote reachability still needs relay infrastructure where direct connections
 fail. A relay provides connectivity, not Device authority or work storage.
-The redesign removes Zenoh, step-ca, and HTTPS enrollment. The Controller
-pairs with Agent like any other Client.
+The redesign removes Zenoh, step-ca, and HTTPS enrollment. The Controller is
+parked ([ADR-0052](../adr/0052-connect-odoo-once-and-let-it-delegate.md)). If it
+returns, it connects with an invitation like any other Client.
 
 ## Component boundaries
 
@@ -115,14 +117,16 @@ constructors, without a dependency injection framework.
 | Wire contract | Selected | One Rust contract crate; the Contract Major is part of each protocol identifier |
 | Key Registration channel | Selected | `interprocess` with Tokio: Unix sockets and Windows named pipes with OS peer checks |
 | Pairing authority | Required | Agent-owned Client Pairings and bounded Client Grants |
-| Identity protection | Recommended | Existing protected secret stores and maintained cryptographic libraries |
+| Identity protection | Selected | One key file, protected by DPAPI and an access list ([ADR-0054](../adr/0054-keep-work-in-one-store-and-the-key-outside-it.md)) |
 | Key exchange | Selected | X25519MLKEM768 only: aws-lc-rs on native targets, a pure-Rust ML-KEM crate in WebAssembly |
 | Durable state | Selected | Agent-owned SQLite through `rusqlite`; one actor owns the connection with `synchronous=FULL` |
 | Protocol and runtime cores | Recommended | Sans-IO state machines with time as an input, driven by thin Tokio shells |
 | Browser Clients | Selected | Rust SDK compiled to WebAssembly; Iroh through a relay embedded in Agent |
 | Device Center UI | Selected | Rune, pinned to one `dev` revision |
 | Local discovery | Optional | mDNS/DNS-SD for native Clients through Iroh address lookup |
-| First-pairing UI | Recommended | App link or QR invitation with explicit local approval; POS browsers pair in a Pairing Window ([ADR-0049](../adr/0049-approve-pos-browser-pairings-in-a-pairing-window.md)) |
+| First connection | Selected | One invitation for each application ([ADR-0052](../adr/0052-connect-odoo-once-and-let-it-delegate.md)); the `iroh-tickets` text format |
+| Browser access | Selected | Odoo signs an `rcan` delegation for each browser key |
+| Printer access | Selected, with a [hardware test](security.md#prove-this-first) | `usbprint.sys` and TCP, with no vendor driver ([ADR-0053](../adr/0053-drive-printers-directly-in-safe-rust.md)) |
 | Local diagnostics | Recommended | Structured tracing and a content-free Diagnostics Bundle |
 
 The stack is selected. Implementation includes security and lifecycle
@@ -197,7 +201,7 @@ The contract supports these operation families:
 | State | Authorized execution state and Output Evidence |
 | Events | Filtered subscriptions, sequence identity, gaps, snapshot or replay recovery |
 | Cancellation | Eligibility and authoritative outcome, independent of RPC cancellation |
-| Access | Pairing Request, Client Pairing, Client Grant expiry and revocation |
+| Access | Invitation, Client Grant, Delegation, expiry, and revocation |
 
 Exact method names, enums, limits, and framing belong in the wire specification
 created during implementation. This reference does not invent a completed API.
@@ -219,80 +223,66 @@ integration without an explicit permission.
 
 ## Pairing, identity, and revocation
 
-Iroh authenticates the connection peer. Pairing is Inari's association and
-approval workflow. It can run over a restricted Iroh protocol without another
-mandatory pairing service.
+Iroh authenticates the connection peer. The Agent adds the decision: a Client
+Grant in its own store names what that peer can do. The
+[security model](security.md) holds the full flow and its limits.
 
-The Agent keeps a persistent transport key and a protected application identity.
-A Client keeps a durable identity. Their association survives reconnect.
-An Endpoint ID or Iroh ticket provides addressing, not a Client Grant.
+### First connection
 
-The preferred model maps a durable application Client identity to its approved
-transport identity. Key binding and rotation need a wire-level proof through
-maintained libraries. Application identity and transport identity must not
-silently become interchangeable during reconnect or key replacement.
-
-### First pairing
-
-| Stage | Required invariant |
+| Step | Required invariant |
 | --- | --- |
-| Invitation | Agent identity, endpoint hints, expiry, and an unpredictable pairing nonce; no private key or device permission |
-| Request | Client proves its proposed identity and requests bounded access |
-| Review | Authorized local person sees the Agent, Client fingerprint, requested Devices, permissions, and expiry |
-| Approval | Agent persists the exact approved association and grants, then consumes the request atomically |
-| Decline or expiry | Request grants no access and cannot be reused |
+| Invitation | An Agent Administrator chooses the Devices and permissions. It holds the Agent identity, addresses, and a random secret |
+| Redemption | It works once, within 10 minutes. The Agent stores the Client key and its grant in one transaction |
+| Expiry | An unused invitation grants no access and cannot be reused |
 
-Pending requests are bounded and short-lived. Unknown peers reach only the
-restricted pairing surface during an active pairing window. Normal Device Work
-requires an approved Client Grant. Invitation possession alone does not approve it.
+An unknown peer can only redeem an invitation. An endpoint address alone grants
+nothing. Names are untrusted labels.
 
-App names and discovery results are untrusted labels. Proof binds the request
-to the Client key and exact Agent. A comparison code establishes that binding
-when the initial channel does not establish Agent identity.
-
-A browser Client pairs like any other Client. Its Iroh transport key lasts one
-page session. Its durable identity is a non-exportable WebCrypto key, which
-signs a value bound to each connection. An application-supplied origin string
-is not proof of identity. Delegated issuers can narrow Agent-approved access only under an explicit policy.
-No Odoo assertion issuer or OIDC service is mandatory.
+A browser Client uses a Delegation that Odoo signs for its durable key. That key
+is a non-exportable WebCrypto key, and it signs a value bound to each
+connection. The iroh key of the browser lasts one page session. A Client that
+uses neither Odoo nor a browser needs no token.
 
 ### Saved access and lifecycle
 
-Client Pairing has a saved association with an active or revoked state.
-Client Grants have independent scope, expiry, and revocation. A paired Client
-with no valid grants receives no Device access.
+A Client Pairing is the saved key of a Client, active or revoked. Its Client
+Grants have their own scope and revocation. A paired Client with no valid grant
+receives no Device access.
 
 Revocation rejects further Device Work and closes affected subscriptions and
 sessions. It preserves other Clients and durable execution evidence. Work
 already accepted follows the runtime's cancellation and safety rules.
 
-A network change triggers address refresh and reconnect. Lost or replaced
-identity requires explicit recovery or new pairing. Restoring an old key or
-database must not silently restore revoked authority.
+A network change triggers address refresh and reconnect. A Client that lost its
+key needs a new invitation. An Agent that lost its key or its store starts
+empty, with a new identity. There is no backup to restore.
 
 Remote revocation reaches an unreachable Agent only after connectivity returns.
-Expiry bounds offline permission lifetime. Relay reachability does not change
-this authority rule.
+The expiry of a delegation bounds offline permission lifetime. Relay
+reachability does not change this authority rule.
 
 ## Pairing experience and connection states
 
 | Situation | Preferred user flow |
 | --- | --- |
 | Installed Device Center | Open the application; Key Registration runs once, then the administrative protocol connects automatically |
-| Integration on the Agent Host | Select Connect Inari; an app link opens a bounded Pairing Request for approval |
-| Nearby native Client | Select a discovered Agent or scan its QR invitation; approve access |
-| Remote or headless Client | Import an invitation; approve locally through Device Center or an authenticated CLI |
+| Odoo | Create an invitation in Device Center or the CLI; paste it in the Odoo settings; choose the Device |
+| POS browser of a connected Odoo | Nothing |
+| Any other Client | Paste or scan an invitation |
 | Previously paired Client | Use saved identity; reconnect and reconcile automatically |
 
 Ordinary users enter no port, Agent IP, certificate, Odoo company, or Controller
-account. Approval is one deliberate access decision per Client association.
-Permission renewal and identity recovery remain explicit operations.
+account. Creating the invitation is the one access decision for each application.
+Software renews every permission and address
+([rules](security.md#nothing-to-renew-by-hand)). Only an Agent or a Client that
+lost its key needs a new invitation.
 
 | UI state | Meaning and recovery |
 | --- | --- |
 | Starting | Agent exists but is not ready; wait for readiness |
 | Ready | Authenticated connection and compatible contract are available |
-| Access required | New pairing, expired permission, or denied local access needs an explicit action |
+| Access required | No pairing, a revoked grant, or denied local access needs an explicit action |
+| Renewing | The delegation expired while Odoo was unreachable; the SDK renews it when Odoo returns |
 | Reconnecting | Saved identity remains valid; retry connection with bounded backoff |
 | Agent unavailable | Connection attempts cannot reach Agent; show local service or network recovery |
 | Incompatible | Contract negotiation failed; show the required software action |
@@ -354,9 +344,10 @@ Durable state supports authorized snapshot or replay recovery. Ephemeral Device
 events use explicit gap behavior and never fabricate missed readings.
 
 Protected keys, grants, revocation, work records, and migration ownership
-survive restart. The implementation defines backup and restore behavior before
-cutover. The Rust Agent starts with a new store at cutover and imports nothing
-from the Python database. Installations run setup and pairing again. The
+survive restart. There is no backup and restore feature
+([ADR-0054](../adr/0054-keep-work-in-one-store-and-the-key-outside-it.md)).
+The Rust Agent starts with a new store at cutover and imports nothing from the
+Python database. Installations run setup and pairing again. The
 `rusqlite` store is the only migration owner.
 
 One actor owns the SQLite connection and groups commands into transactions.
@@ -367,16 +358,14 @@ can roll back a transaction that Agent already reported as accepted.
 
 | State | Owner and handling |
 | --- | --- |
-| Agent application and transport private keys | Agent account's protected secret store; explicit key roles and versions |
+| Agent private key | Its own file, protected by DPAPI and an access list |
 | Client private key | Client's protected persistent storage |
-| Client Pairings and Client Grants | Agent database with scope, expiry, revocation, and approved transport binding |
-| Pending Pairing Requests | Bounded nonce records with expiry and consumed state; default invalidates pending requests on restart |
+| Client Pairings and Client Grants | Agent database with scope, revocation, and approved transport binding |
+| Invitations | In memory, bounded, one use, gone on restart |
 | Device Work and event recovery | Durable Agent state with Client ownership and authoritative execution evidence |
 | Endpoint hints and connection details | Public metadata, separate from authorization and private keys |
 
-An OS keyring is one protected-store implementation. A system Agent cannot
-depend on a logged-in desktop's credential service. Validate unattended access
-under the actual service account before choosing the backend.
+The [security model](security.md#what-the-agent-stores) explains each choice.
 
 Diagnostics Bundle fields include Agent identity, Client fingerprint, Contract
 Major, transport, direct or relay path, readiness, and recent failure reasons.
@@ -391,7 +380,7 @@ views instead of mandatory setup fields.
 
 | Technology | Admission condition |
 | --- | --- |
-| Zenoh | Removed at cutover; the Controller uses Iroh pairing and the generic contract |
+| Zenoh | Removed at cutover |
 | iceoryx2 | Add only for a measured large-data need and a validated secure memory boundary |
 | D-Bus/zbus, XPC, ncalrpc | Add only for a required platform capability that the selected local channels cannot meet |
 | Tailcat | Network alternative if Iroh fails a required scenario; validate persistent multi-client use and Go packaging |
@@ -420,8 +409,8 @@ CRDTs, gossip, and a broker cannot replace Agent execution authority.
 
 ## Decision record
 
-These decisions were made on 2026-12-06, and the CLI admission rule on
-2026-12-23. They replace earlier selections in this reference.
+These decisions were made on 2026-12-06. The CLI admission rule and the
+[security model](security.md) date from 2026-12-23. They replace earlier selections in this reference.
 
 | Decision | Choice | Reason |
 | --- | --- | --- |
@@ -430,10 +419,15 @@ These decisions were made on 2026-12-06, and the CLI admission rule on
 | Local administration | Key Registration over a peer-checked pipe or socket, then the administrative protocol over loopback Iroh ([ADR-0044](../adr/0044-register-local-administrator-keys-through-the-os.md)) | Firezone-grade admission without a second RPC framework and schema |
 | CLI admission | An elevated administrator, with a key that lives for one connection ([ADR-0051](../adr/0051-admit-the-cli-by-elevation-for-one-connection.md)) | The CLI shares its executable and package with the service, and a stored key is readable without elevation |
 | Browser applications | Rust SDK in WebAssembly through a relay embedded in Agent; extension and native messaging host only on demand ([ADR-0047](../adr/0047-reach-the-agent-from-pos-browsers-through-an-embedded-relay.md)) | Offline LAN printing without local HTTPS; Agent identity pinned by `EndpointId` |
-| Post-quantum posture | X25519MLKEM768 only on every endpoint; Ed25519 and ML-DSA-65 on the authority bundle ([ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md)) | Recorded sessions cannot be decrypted later; no classical downgrade path |
-| Controller | Retained as a paired Client with a fleet Client Grant ([ADR-0046](../adr/0046-carry-the-managed-plane-over-iroh.md)) | Keeps fleet features without a separate enrollment plane |
+| Post-quantum posture | X25519MLKEM768 only on every endpoint ([ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md)) | Recorded sessions cannot be decrypted later; no classical downgrade path |
+| Controller | Parked; no part in setup, pairing, or access ([ADR-0052](../adr/0052-connect-odoo-once-and-let-it-delegate.md)) | One Agent and one lane need no fleet service |
+| Application access | One invitation, then Odoo delegates to its browsers (ADR-0052) | One approval for each Odoo database, and none for each till |
+| Renewal | Automatic, or no expiry; the Agent publishes its addresses to Odoo as a pkarr record (ADR-0052) | A changed address or an old permission never stops a till that can reach Odoo |
+| Drivers | In the Agent process, over `usbprint.sys` and TCP; the SDK makes the raster ([ADR-0053](../adr/0053-drive-printers-directly-in-safe-rust.md)) | No driver install, no plain copy on disk, cancellable writes |
+| Protected state | One SQLite store; the key file stays outside it ([ADR-0054](../adr/0054-keep-work-in-one-store-and-the-key-outside-it.md)) | One transaction accepts work; a new invitation replaces a lost store |
+| Message signatures | None; the session authenticates ([ADR-0055](../adr/0055-trust-the-session-instead-of-signing-each-message.md)) | Odoo already trusts the browser that carries the data |
 | Managed Work | Removed with Report Bindings and Controller webhooks ([ADR-0050](../adr/0050-remove-managed-work.md)) | Never enabled in production; the POS browser path carries all Device Work |
-| Shipped platforms | Windows x64 for Agent, Device Center, and the `inari` CLI; `linux/amd64` for the Controller image; `wasm32` for the browser SDK in Chrome and Edge | The fleet runs Windows only; CI still compiles Device Center on Linux and macOS |
+| Shipped platforms | Windows x64 for Agent, Device Center, and the `inari` CLI; `wasm32` for the browser SDK in Chrome and Edge | The fleet runs Windows only; CI still compiles Device Center on Linux and macOS |
 | Data cutover | New store after a POS Drain; no import from the Python database ([ADR-0045](../adr/0045-cut-over-to-the-rust-agent-with-a-fresh-store.md)) | No compatibility code; one re-pairing for each installation |
 | Durable state | `rusqlite`, one actor-owned connection, `synchronous=FULL` | Fits a single-writer actor; no analog uses `sqlx` with SQLite |
 | Executables | `inari` (service and CLI) and Device Center | Device Center keeps its own identity for peer checks |
@@ -446,7 +440,7 @@ These decisions were made on 2026-12-06, and the CLI admission rule on
 | --- | --- | --- |
 | Device Center admission | Package-identity entry in the channel access list, stored or per-connection key, real-account test evidence | Local administration completion |
 | Contract rules | Method permissions, Contract Major identifiers, message limits, unknown-request handling | Network implementation |
-| Key binding and recovery | Proof format, key roles, rotation and restore rules | Persistent pairing adoption |
+| Printer access | The four results of the [hardware test](security.md#prove-this-first) | The first printer Driver |
 | Browser ML-KEM provider | A released pure-Rust X25519MLKEM768 group for `wasm32-unknown-unknown`, measured for size | Browser path release |
 | Resource bounds | Measured payloads, finite limits, slow-client outcomes | Release validation |
 | Driver cutover | Replacement boundary and working device evidence for each Driver | Runtime cutover |

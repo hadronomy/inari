@@ -52,6 +52,7 @@ Read this before making changes.
 Before changing Agent connectivity, pairing, Device Center IPC, or generic
 device contracts, read [the target glossary](docs/connectivity/CONTEXT.md),
 [connectivity reference](docs/connectivity/README.md),
+[security model](docs/connectivity/security.md),
 [implementation stages](docs/connectivity/implementation.md), and
 [Rust craft standard](docs/connectivity/rust-craft.md).
 They record the selected stack, the decision record, required behavior, and remaining technology choices.

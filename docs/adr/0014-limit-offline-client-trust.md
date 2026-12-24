@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ["0052"]
 ---
 
 # Limit offline client trust
