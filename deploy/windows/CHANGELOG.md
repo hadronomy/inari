@@ -1,3 +1,53 @@
+## inari-device-center@1.20.0-alpha.15
+
+### Show Spanish test receipt instructions
+
+Odoo now loads the Spanish test receipt dialog, browser approval instructions,
+and printer selection errors. The connection button also uses translated text.
+
+### Open the Odoo test receipt dialog
+
+The Test receipts button now opens the dialog without an Owl error. The selected
+printer stays selected when Odoo supplies numeric Device record IDs.
+
+### Open browser approval from test receipts
+
+Test receipts now shows a link to Device Center and the Pairing Request ID. The dialog explains how to review the request, compare the phrase, and approve the browser on the computer connected to the printer.
+
+### Run Device Center without the Visual C++ runtime
+
+Device Center now links the C runtime statically. It starts on Windows machines
+that do not have the Visual C++ redistributable.
+
+### Refresh the security baseline
+
+Device Center ships with patched releases of rustls, Tokio, h2, and url.
+
+### Stop accepting commands and Managed Work from the Controller
+
+The Agent no longer receives Controller commands, Managed Work dispatch, or
+command history, and no longer sends signed Print Job observations. It still
+enrolls, publishes its status and runtime events, and holds its presence on the
+managed data plane. Enrollment sends only the transport identity key, so
+upgrade the Controller at the same time.
+
+A database migration drops the command and dispatch tables and deletes pending
+command replies from the outbox. The local gateway status no longer reports the
+last command or the last applied Controller sequence.
+
+### Remove back-office report printing and Managed Work from Odoo
+
+The Inari Devices addon no longer prints Odoo reports or stock labels through
+the Controller. Report Bindings, Report Sequences, the Managed Work list,
+webhook deliveries, and the reconciliation cursor are gone. The addon upgrade
+drops their tables. It also deletes Device Bindings for report PDFs, stock
+labels, or a whole Site, with their revisions, Device Test Results, report Print
+Intents, and their audit records and recovery tasks.
+
+POS receipts, preparation tickets, the cash drawer, the scale, the scanner,
+Device Tests, and browser pairing do not change. Inventory synchronization still
+reads Sites, Agents, and Devices from the Controller.
+
 ## inari-device-center@1.20.0-alpha.14
 
 ### Preserve Windows print queue completion evidence

@@ -5143,7 +5143,7 @@ dependencies = [
 
 [[package]]
 name = "inari-agent-client"
-version = "1.20.0-alpha.14"
+version = "1.20.0-alpha.15"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5173,7 +5173,7 @@ dependencies = [
 
 [[package]]
 name = "inari-device-center"
-version = "1.20.0-alpha.14"
+version = "1.20.0-alpha.15"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
