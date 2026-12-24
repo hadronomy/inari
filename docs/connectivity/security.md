@@ -26,7 +26,7 @@ We do not defend against these:
 - **A POS browser that lies to Odoo about a print.** Odoo already trusts the same
   browser for the sale and the payment.
 
-## The six rules
+## The seven rules
 
 1. **A key is an identity.** The transport proves it. Names and origins are labels.
 2. **The Agent decides.** One Authority checks each operation against a grant in
@@ -38,6 +38,8 @@ We do not defend against these:
    before it sends them.
 6. **Safe Rust is the sandbox.** A process boundary needs a reason that the type
    system does not cover.
+7. **Nothing that expires waits for a person.** Software renews it early and in
+   silence, or it does not expire.
 
 ## Connect Odoo
 
@@ -70,8 +72,9 @@ the backend gives each POS a short-lived token
 
 ### Grants
 
-A grant has a holder key, Devices, permissions, an expiry, and one flag that lets
-the holder delegate. It is a row in the store, so a revocation works at once.
+A grant has a holder key, Devices, permissions, and one flag that lets the holder
+delegate. It does not expire. It is a row in the store, so a revocation works at
+once.
 
 Only a delegating holder signs tokens. A delegation is an
 [`rcan`](https://github.com/n0-computer/rcan/blob/02cb2a226d3a40a46988f67a296adbd992b55aa8/src/lib.rs)
@@ -103,6 +106,39 @@ A staging copy of the database would copy this key and could then print in the
 shop. The addon therefore ships a `neutralize.sql` that deletes it, which is how
 Odoo disables payment providers in a copy
 ([example](https://github.com/odoo/odoo/blob/a12376c3d0880c183ab7e50ed8f4ae2a745d7f17/addons/payment/data/neutralize.sql)).
+
+## Nothing to renew by hand
+
+A person acts once, when the invitation connects Odoo. After that:
+
+| What can go stale | How it stays fresh |
+| --- | --- |
+| Delegation of a till, 7 days | The SDK asks Odoo for a new one on each page load and once a day. It sends the new one over the open connection, so printing never pauses |
+| Addresses of the Agent | The Agent signs its new addresses and sends them to Odoo when the network changes. Tills read them there and keep the last ones for offline use |
+| Session keys | iroh makes new ones for each connection |
+| Grant of Odoo, Agent key, Odoo key | They do not expire. Revoke a grant to end it |
+| Certificates | None exist |
+
+A till therefore works for at least six days without Odoo. In the last two days
+the POS shows one line that says when printing stops and that Odoo must be
+reachable. When Odoo returns, the SDK renews the delegation by itself, also after
+it expired. Nobody pairs the till again.
+
+The addresses use [pkarr](https://pkarr.org), which iroh already speaks. The
+record is at most 1104 bytes, has the signature and the time of the Agent, and
+can hold every relay address of the Agent. iroh has the
+[publisher](https://docs.rs/iroh/1.7.0/iroh/address_lookup/struct.PkarrPublisher.html)
+for the Agent and the
+[resolver](https://docs.rs/iroh/1.7.0/iroh/address_lookup/struct.PkarrResolver.html)
+for the browser. The addon supplies the two HTTP routes between them. It stores a
+record only for a connected Agent, with a valid signature and a newer time than
+the saved one. No public lookup service takes part.
+
+Without this step, a router that gives the Agent Host a new address overnight
+would stop every till in the morning.
+
+One case needs a person: an Agent that lost its key or its store needs a new
+invitation. That is the cost of having no backup.
 
 ## Print without a driver
 

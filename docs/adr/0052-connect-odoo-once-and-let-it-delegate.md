@@ -11,16 +11,18 @@ else.
 
 The Agent then stores one Client Grant for the key of the application. The grant
 names the Devices and the permissions. The grant of Odoo also lets it delegate.
-Odoo signs a 7-day `rcan` delegation for the key of each POS browser, and renews
-it while Odoo is reachable. The Agent checks the signature, the grant, and the
+Odoo signs a 7-day `rcan` delegation for the key of each POS browser. The SDK
+renews it on each page load and once a day, over the open connection. The Agent checks the signature, the grant, and the
 proof of the browser key. A new till therefore needs no step at the Agent.
 
 The Odoo database owns its signing key through the `certificate.key` model of
 Odoo 19. A neutralized copy of the database loses the key.
 
 The Odoo settings page is a Client too. It reads the Devices from the Agent and
-saves the chosen one in Odoo. The invitation carries the relay addresses, and the
-Agent reports new ones on each connection. The Controller therefore has no part
+saves the chosen one in Odoo. The invitation carries the relay addresses. When
+they change, the Agent publishes them to Odoo as a signed pkarr record, and the
+browsers read them there. No person renews a permission or corrects an address.
+The Controller therefore has no part
 in Device setup, pairing, or access. It stays out of the product until a customer
 has several Sites to manage.
 

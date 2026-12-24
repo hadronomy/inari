@@ -246,8 +246,8 @@ uses neither Odoo nor a browser needs no token.
 ### Saved access and lifecycle
 
 A Client Pairing is the saved key of a Client, active or revoked. Its Client
-Grants have their own scope, expiry, and revocation. A paired Client with no
-valid grant receives no Device access.
+Grants have their own scope and revocation. A paired Client with no valid grant
+receives no Device access.
 
 Revocation rejects further Device Work and closes affected subscriptions and
 sessions. It preserves other Clients and durable execution evidence. Work
@@ -258,8 +258,8 @@ key needs a new invitation. An Agent that lost its key or its store starts
 empty, with a new identity. There is no backup to restore.
 
 Remote revocation reaches an unreachable Agent only after connectivity returns.
-Expiry bounds offline permission lifetime. Relay reachability does not change
-this authority rule.
+The expiry of a delegation bounds offline permission lifetime. Relay
+reachability does not change this authority rule.
 
 ## Pairing experience and connection states
 
@@ -273,13 +273,16 @@ this authority rule.
 
 Ordinary users enter no port, Agent IP, certificate, Odoo company, or Controller
 account. Creating the invitation is the one access decision for each application.
-Permission renewal and identity recovery remain explicit operations.
+Software renews every permission and address
+([rules](security.md#nothing-to-renew-by-hand)). Only an Agent or a Client that
+lost its key needs a new invitation.
 
 | UI state | Meaning and recovery |
 | --- | --- |
 | Starting | Agent exists but is not ready; wait for readiness |
 | Ready | Authenticated connection and compatible contract are available |
-| Access required | New pairing, expired permission, or denied local access needs an explicit action |
+| Access required | No pairing, a revoked grant, or denied local access needs an explicit action |
+| Renewing | The delegation expired while Odoo was unreachable; the SDK renews it when Odoo returns |
 | Reconnecting | Saved identity remains valid; retry connection with bounded backoff |
 | Agent unavailable | Connection attempts cannot reach Agent; show local service or network recovery |
 | Incompatible | Contract negotiation failed; show the required software action |
@@ -357,7 +360,7 @@ can roll back a transaction that Agent already reported as accepted.
 | --- | --- |
 | Agent private key | Its own file, protected by DPAPI and an access list |
 | Client private key | Client's protected persistent storage |
-| Client Pairings and Client Grants | Agent database with scope, expiry, revocation, and approved transport binding |
+| Client Pairings and Client Grants | Agent database with scope, revocation, and approved transport binding |
 | Invitations | In memory, bounded, one use, gone on restart |
 | Device Work and event recovery | Durable Agent state with Client ownership and authoritative execution evidence |
 | Endpoint hints and connection details | Public metadata, separate from authorization and private keys |
@@ -419,6 +422,7 @@ These decisions were made on 2026-12-06. The CLI admission rule and the
 | Post-quantum posture | X25519MLKEM768 only on every endpoint ([ADR-0048](../adr/0048-use-hybrid-post-quantum-key-exchange.md)) | Recorded sessions cannot be decrypted later; no classical downgrade path |
 | Controller | Parked; no part in setup, pairing, or access ([ADR-0052](../adr/0052-connect-odoo-once-and-let-it-delegate.md)) | One Agent and one lane need no fleet service |
 | Application access | One invitation, then Odoo delegates to its browsers (ADR-0052) | One approval for each Odoo database, and none for each till |
+| Renewal | Automatic, or no expiry; the Agent publishes its addresses to Odoo as a pkarr record (ADR-0052) | A changed address or an old permission never stops a till that can reach Odoo |
 | Drivers | In the Agent process, over `usbprint.sys` and TCP; the SDK makes the raster ([ADR-0053](../adr/0053-drive-printers-directly-in-safe-rust.md)) | No driver install, no plain copy on disk, cancellable writes |
 | Protected state | One SQLite store; the key file stays outside it ([ADR-0054](../adr/0054-keep-work-in-one-store-and-the-key-outside-it.md)) | One transaction accepts work; a new invitation replaces a lost store |
 | Message signatures | None; the session authenticates ([ADR-0055](../adr/0055-trust-the-session-instead-of-signing-each-message.md)) | Odoo already trusts the browser that carries the data |
